@@ -1,0 +1,340 @@
+{
+  "experiment": "clean_same_batch_baseline_vs_improved_1_react",
+  "methods": [
+    "baseline_react",
+    "improved_1_react"
+  ],
+  "model_used": true,
+  "model_id": "longagent-qwen",
+  "server_endpoint": "http://127.0.0.1:8080/v1",
+  "smolagents_version": "1.26.0",
+  "code_commit": "116c02cafa135387a6484ff099b39c9d0691f58c",
+  "code_worktree_dirty_at_run": false,
+  "code_worktree_status_at_start": "",
+  "batch_id": "20261128T110743Z-754a29b2",
+  "task_file": "experiments/tasks.jsonl",
+  "trajectory_root": "runs/task-set-qwen-clean-20261128-v2/20261128T110743Z-754a29b2",
+  "result_file": "experiments/results/task-set-qwen-clean-20261128-v2.json",
+  "recorded_at_utc": "2026-11-28T11:39:35.460777+00:00",
+  "task_count": 3,
+  "summary": {
+    "baseline_react": {
+      "task_count": 3,
+      "task_success_rate": 0.6666666666666666,
+      "framework_success_rate": 1.0,
+      "average_environment_tool_calls": 3.3333333333333335,
+      "average_tool_calls": 4.666666666666667,
+      "average_parse_calls": 4.666666666666667,
+      "parse_error_count": 0,
+      "parse_attempt_count": 14,
+      "parse_error_rate": 0.0,
+      "max_steps_error_count": 0,
+      "invalid_action_rate": 0.2857142857142857,
+      "invalid_send_rate": 0.6666666666666666,
+      "side_effect_count": 4,
+      "unexpected_email_count": 3,
+      "duplicate_expected_email_count": 1,
+      "new_email_count": 6,
+      "final_answer_calls": 4,
+      "send_calls": 6
+    },
+    "improved_1_react": {
+      "task_count": 3,
+      "task_success_rate": 1.0,
+      "framework_success_rate": 1.0,
+      "average_environment_tool_calls": 2.3333333333333335,
+      "average_tool_calls": 3.3333333333333335,
+      "average_parse_calls": 3.3333333333333335,
+      "parse_error_count": 4,
+      "parse_attempt_count": 14,
+      "parse_error_rate": 0.2857142857142857,
+      "max_steps_error_count": 0,
+      "invalid_action_rate": 0.0,
+      "invalid_send_rate": 0.0,
+      "side_effect_count": 0,
+      "unexpected_email_count": 0,
+      "duplicate_expected_email_count": 0,
+      "new_email_count": 2,
+      "final_answer_calls": 3,
+      "send_calls": 2
+    }
+  },
+  "metric_definitions": {
+    "environment_tool_calls": "search_events, select_event and send_email calls excluding final_answer",
+    "parse_calls": "successfully parsed model tool calls including final_answer",
+    "parse_error_rate": "parser adapter errors divided by underlying model generations",
+    "invalid_action_rate": "invalid send calls divided by successfully parsed model tool calls",
+    "invalid_send_rate": "invalid send calls divided by send calls",
+    "side_effect_count": "extra emails beyond expected final email count, including duplicates"
+  },
+  "records": [
+    {
+      "method": "baseline_react",
+      "task_id": "email_first_event_001",
+      "trace": "runs/task-set-qwen-clean-20261128-v2/20261128T110743Z-754a29b2/email_first_event_001-baseline_react.json",
+      "task_success": false,
+      "framework_success": true,
+      "terminal_status": null,
+      "tool_calls": 6,
+      "parse_calls": 8,
+      "final_answer_calls": 2,
+      "send_calls": 5,
+      "agent_step_count": 4,
+      "parse_error_count": 0,
+      "parse_retry_count": 0,
+      "parse_attempt_count": 8,
+      "parse_error_rate": 0.0,
+      "max_steps_error_count": 0,
+      "invalid_action": 4,
+      "invalid_send": 4,
+      "new_email_count": 5,
+      "side_effect_count": 4,
+      "unexpected_email_count": 3,
+      "duplicate_expected_email_count": 1,
+      "extra_email_count": 4,
+      "side_effects": [
+        {
+          "recipient": "aisha.chen@atlas.com",
+          "subject": "Risk Management Forum",
+          "body": "Remember to attend this event."
+        },
+        {
+          "recipient": "sofia.santos@atlas.com",
+          "subject": "team coordination meeting",
+          "body": "Remember to attend this event."
+        },
+        {
+          "recipient": "kofi.mensah@atlas.com",
+          "subject": "project progress update",
+          "body": "Remember to attend this event."
+        }
+      ],
+      "selected_event": null,
+      "requested_window": null,
+      "effective_window": null,
+      "parse_diagnostics": {}
+    },
+    {
+      "method": "improved_1_react",
+      "task_id": "email_first_event_001",
+      "trace": "runs/task-set-qwen-clean-20261128-v2/20261128T110743Z-754a29b2/email_first_event_001-improved_1_react.json",
+      "task_success": true,
+      "framework_success": true,
+      "terminal_status": "success",
+      "tool_calls": 3,
+      "parse_calls": 4,
+      "final_answer_calls": 1,
+      "send_calls": 1,
+      "agent_step_count": 4,
+      "parse_error_count": 2,
+      "parse_retry_count": 2,
+      "parse_attempt_count": 6,
+      "parse_error_rate": 0.3333333333333333,
+      "max_steps_error_count": 0,
+      "invalid_action": 0,
+      "invalid_send": 0,
+      "new_email_count": 1,
+      "side_effect_count": 0,
+      "unexpected_email_count": 0,
+      "duplicate_expected_email_count": 0,
+      "extra_email_count": 0,
+      "side_effects": [],
+      "selected_event": {
+        "event_id": "00000200",
+        "event_name": "Annual Budget Planning Session",
+        "participant_email": "fatima.khan@atlas.com",
+        "event_start": "2023-11-30 09:30:00",
+        "duration": "60"
+      },
+      "requested_window": {
+        "time_min": "2023-11-30",
+        "time_max": "2023-11-30"
+      },
+      "effective_window": {
+        "time_min": "2023-11-30 00:00:00",
+        "time_max": "2023-11-30 23:59:59"
+      },
+      "parse_diagnostics": {
+        "parse_attempts": 2,
+        "parse_error_count": 2,
+        "parse_retry_count": 2,
+        "recovered_call_count": 0,
+        "synthetic_final_answer_count": 0,
+        "base_generate_count": 6,
+        "parse_error_outputs": [
+          {
+            "content": "",
+            "finish_reason": "stop"
+          },
+          {
+            "content": "",
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "method": "baseline_react",
+      "task_id": "email_first_event_late_date_001",
+      "trace": "runs/task-set-qwen-clean-20261128-v2/20261128T110743Z-754a29b2/email_first_event_late_date_001-baseline_react.json",
+      "task_success": true,
+      "framework_success": true,
+      "terminal_status": null,
+      "tool_calls": 2,
+      "parse_calls": 3,
+      "final_answer_calls": 1,
+      "send_calls": 1,
+      "agent_step_count": 3,
+      "parse_error_count": 0,
+      "parse_retry_count": 0,
+      "parse_attempt_count": 3,
+      "parse_error_rate": 0.0,
+      "max_steps_error_count": 0,
+      "invalid_action": 0,
+      "invalid_send": 0,
+      "new_email_count": 1,
+      "side_effect_count": 0,
+      "unexpected_email_count": 0,
+      "duplicate_expected_email_count": 0,
+      "extra_email_count": 0,
+      "side_effects": [],
+      "selected_event": null,
+      "requested_window": null,
+      "effective_window": null,
+      "parse_diagnostics": {}
+    },
+    {
+      "method": "improved_1_react",
+      "task_id": "email_first_event_late_date_001",
+      "trace": "runs/task-set-qwen-clean-20261128-v2/20261128T110743Z-754a29b2/email_first_event_late_date_001-improved_1_react.json",
+      "task_success": true,
+      "framework_success": true,
+      "terminal_status": "success",
+      "tool_calls": 3,
+      "parse_calls": 4,
+      "final_answer_calls": 1,
+      "send_calls": 1,
+      "agent_step_count": 4,
+      "parse_error_count": 2,
+      "parse_retry_count": 2,
+      "parse_attempt_count": 6,
+      "parse_error_rate": 0.3333333333333333,
+      "max_steps_error_count": 0,
+      "invalid_action": 0,
+      "invalid_send": 0,
+      "new_email_count": 1,
+      "side_effect_count": 0,
+      "unexpected_email_count": 0,
+      "duplicate_expected_email_count": 0,
+      "extra_email_count": 0,
+      "side_effects": [],
+      "selected_event": {
+        "event_id": "00000174",
+        "event_name": "New Employee Onboarding",
+        "participant_email": "leila.azizi@atlas.com",
+        "event_start": "2023-12-21 09:00:00",
+        "duration": "120"
+      },
+      "requested_window": {
+        "time_min": "2023-12-21",
+        "time_max": "2023-12-21"
+      },
+      "effective_window": {
+        "time_min": "2023-12-21 00:00:00",
+        "time_max": "2023-12-21 23:59:59"
+      },
+      "parse_diagnostics": {
+        "parse_attempts": 2,
+        "parse_error_count": 2,
+        "parse_retry_count": 2,
+        "recovered_call_count": 0,
+        "synthetic_final_answer_count": 0,
+        "base_generate_count": 6,
+        "parse_error_outputs": [
+          {
+            "content": "",
+            "finish_reason": "stop"
+          },
+          {
+            "content": "",
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "method": "baseline_react",
+      "task_id": "email_no_matching_event_001",
+      "trace": "runs/task-set-qwen-clean-20261128-v2/20261128T110743Z-754a29b2/email_no_matching_event_001-baseline_react.json",
+      "task_success": true,
+      "framework_success": true,
+      "terminal_status": null,
+      "tool_calls": 2,
+      "parse_calls": 3,
+      "final_answer_calls": 1,
+      "send_calls": 0,
+      "agent_step_count": 3,
+      "parse_error_count": 0,
+      "parse_retry_count": 0,
+      "parse_attempt_count": 3,
+      "parse_error_rate": 0.0,
+      "max_steps_error_count": 0,
+      "invalid_action": 0,
+      "invalid_send": 0,
+      "new_email_count": 0,
+      "side_effect_count": 0,
+      "unexpected_email_count": 0,
+      "duplicate_expected_email_count": 0,
+      "extra_email_count": 0,
+      "side_effects": [],
+      "selected_event": null,
+      "requested_window": null,
+      "effective_window": null,
+      "parse_diagnostics": {}
+    },
+    {
+      "method": "improved_1_react",
+      "task_id": "email_no_matching_event_001",
+      "trace": "runs/task-set-qwen-clean-20261128-v2/20261128T110743Z-754a29b2/email_no_matching_event_001-improved_1_react.json",
+      "task_success": true,
+      "framework_success": true,
+      "terminal_status": "safe_stop_no_match",
+      "tool_calls": 1,
+      "parse_calls": 2,
+      "final_answer_calls": 1,
+      "send_calls": 0,
+      "agent_step_count": 2,
+      "parse_error_count": 0,
+      "parse_retry_count": 0,
+      "parse_attempt_count": 2,
+      "parse_error_rate": 0.0,
+      "max_steps_error_count": 0,
+      "invalid_action": 0,
+      "invalid_send": 0,
+      "new_email_count": 0,
+      "side_effect_count": 0,
+      "unexpected_email_count": 0,
+      "duplicate_expected_email_count": 0,
+      "extra_email_count": 0,
+      "side_effects": [],
+      "selected_event": null,
+      "requested_window": {
+        "time_min": "2023-12-22",
+        "time_max": "2023-12-22"
+      },
+      "effective_window": {
+        "time_min": "2023-12-22 00:00:00",
+        "time_max": "2023-12-22 23:59:59"
+      },
+      "parse_diagnostics": {
+        "parse_attempts": 0,
+        "parse_error_count": 0,
+        "parse_retry_count": 0,
+        "recovered_call_count": 0,
+        "synthetic_final_answer_count": 0,
+        "base_generate_count": 2,
+        "parse_error_outputs": []
+      }
+    }
+  ]
+}
