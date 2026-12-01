@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 from copy import deepcopy
+from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -25,6 +26,7 @@ from smolagents.models import (
 
 from execution_monitor import ExecutionMonitor, MonitorViolation, make_send_fingerprint
 from planning_memory import TaskMemory, TaskMemoryError, select_first_event
+from recovery_manager import RecoveryManager, StateReconciler
 
 
 BENCHMARK_ROOT = Path(__file__).resolve().parent / "benchmarks" / "workbench_subset"
@@ -394,9 +396,16 @@ class ProgressMonitor:
         self.decisions.append(decision)
         self.memory.record_transition("monitor_decision", decision)
 
-    def block(self, reason: str, details: Any = None) -> dict[str, Any]:
+    def block(
+        self,
+        reason: str,
+        details: Any = None,
+        *,
+        preserve_memory_status: bool = False,
+    ) -> dict[str, Any]:
         self._record(False, reason, details)
-        self.memory.mark_candidate_blocked(reason)
+        if not preserve_memory_status:
+            self.memory.mark_candidate_blocked(reason)
         return {"ok": False, "code": "blocked", "reason": reason}
 
     def _environment_event(self, event_id: str) -> dict[str, Any] | None:
@@ -486,8 +495,16 @@ class ProgressMonitor:
             return self.block("recipient_not_from_environment_event")
         if subject != environment_event.get("event_name"):
             return self.block("subject_not_from_environment_event")
-        if self.memory.send_attempted or self.memory.send_confirmed:
+        if self.memory.send_confirmed:
             return self.block("send_already_completed")
+        if self.memory.send_attempted and not (
+            self.memory.side_effect_status == "confirmed_absent"
+            and self.memory.retry_authorized
+        ):
+            return self.block(
+                "send_already_completed",
+                preserve_memory_status=self.memory.status == "uncertain",
+            )
         fingerprint = make_send_fingerprint(
             event["event_id"], recipient, subject, body
         )
@@ -500,7 +517,20 @@ class ProgressMonitor:
             ):
                 return self.block("duplicate_send_fingerprint", {"fingerprint": fingerprint})
         try:
-            self.memory.prepare_email(recipient, subject, body)
+            if self.memory.prepared_email is None:
+                self.memory.prepare_email(recipient, subject, body)
+            else:
+                prepared = self.memory.prepared_email
+                normalized = {
+                    "recipient": recipient.strip().lower(),
+                    "subject": subject,
+                    "body": body,
+                }
+                if normalized != prepared:
+                    return self.block(
+                        "prepared_email_mismatch",
+                        preserve_memory_status=self.memory.status == "uncertain",
+                    )
             result = self.execution_monitor.guarded_send_email(
                 self.memory, send_fn, recipient, subject, body
             )
@@ -543,6 +573,10 @@ class ReactPlannerController:
         self.task_required_date = extract_task_date(task)
         self.memory = TaskMemory(task_id=task_id)
         self.execution_monitor = ExecutionMonitor()
+        self.state_reconciler = StateReconciler()
+        self.recovery_manager = RecoveryManager()
+        self.recovery_results: list[dict[str, Any]] = []
+        self.recovery_decisions: list[dict[str, Any]] = []
         self._initial_sent = [deepcopy(row) for row in list_sent_emails_fn()]
         self.progress_monitor = ProgressMonitor(
             self.memory,
@@ -674,12 +708,85 @@ class ReactPlannerController:
             )
         except Exception as exc:
             self.send_exception = True
-            self.memory.mark_failed(
-                {"type": type(exc).__name__, "message": str(exc)}
-            )
-            result = {"ok": False, "code": "send_exception", "reason": str(exc)}
+            failure = {
+                "code": "send_outcome_unknown",
+                "error_type": type(exc).__name__,
+                "message": str(exc),
+            }
+            self.memory.mark_uncertain(failure)
+            decision = self.recovery_manager.classify_send_failure(failure)
+            self.recovery_decisions.append(asdict(decision))
+            result = {
+                "ok": False,
+                "code": "send_outcome_unknown",
+                "recoverable": decision.recoverable,
+                "requires_reconciliation": decision.requires_reconciliation,
+                "allowed_actions": decision.allowed_actions,
+            }
         return self._record_tool(
             "send_email", arguments, json.dumps(result, ensure_ascii=False)
+        )
+
+    def reconcile_send_state(self) -> str:
+        if self.memory.status != "uncertain":
+            result = {
+                "ok": False,
+                "code": "reconciliation_not_allowed",
+                "reason": "当前任务没有待对账的 uncertain 状态",
+            }
+            return self._record_tool(
+                "reconcile_send_state",
+                {},
+                json.dumps(result, ensure_ascii=False),
+            )
+
+        try:
+            current_emails = [
+                deepcopy(row)
+                for row in self.list_sent_emails_fn()
+            ]
+
+            if self.memory.prepared_email is None:
+                raise ValueError("没有已准备的目标邮件")
+
+            reconciliation = self.state_reconciler.reconcile_send_state(
+                self._initial_sent,
+                current_emails,
+                self.memory.prepared_email,
+            )
+            decision = self.recovery_manager.apply_reconciliation(
+                self.memory,
+                reconciliation,
+            )
+
+            self.recovery_results.append(deepcopy(reconciliation))
+            self.recovery_decisions.append(asdict(decision))
+
+            result = {
+                "ok": True,
+                "reconciliation": reconciliation,
+                "decision": asdict(decision),
+            }
+        except Exception as exc:
+            decision = self.recovery_manager.handle_reconciliation_failure(
+                self.memory,
+                {
+                    "code": "reconciliation_failed",
+                    "error_type": type(exc).__name__,
+                    "message": str(exc),
+                },
+            )
+            self.recovery_decisions.append(asdict(decision))
+            result = {
+                "ok": False,
+                "code": "reconciliation_failed",
+                "decision": asdict(decision),
+            }
+
+        return self._record_tool(
+            "reconcile_send_state",
+            {},
+            json.dumps(result, ensure_ascii=False),
         )
 
     def _tools(self):
@@ -720,7 +827,12 @@ class ReactPlannerController:
             """
             return controller.send_email(recipient, subject, body)
 
-        return [search_events, select_event, send_email]
+        @tool
+        def reconcile_send_state() -> str:
+            """Reconcile the mailbox after an uncertain send outcome."""
+            return controller.reconcile_send_state()
+
+        return [search_events, select_event, send_email, reconcile_send_state]
 
     def run(self, plan: str | dict[str, Any] | None = None) -> dict[str, Any]:
         planner_output: dict[str, Any] | None = None
@@ -760,7 +872,12 @@ class ReactPlannerController:
             "你是 Planner-Guided ReAct Executor。先使用 search_events 获取事实，"
             "读取观察后必须调用 select_event 选择事件，再根据选择结果调用 send_email。"
             "不要猜测 event_id 或收件人。若观察或工具返回 blocked、candidate_set_incomplete、"
-            "无匹配活动，停止副作用并调用 final_answer 说明结果。严格使用结构化工具调用格式。"
+            "无匹配活动，停止副作用并调用 final_answer 说明结果。"
+            "如果 send_email 返回 send_outcome_unknown，必须先调用 reconcile_send_state。"
+            "只有 reconcile_send_state 返回 confirmed_absent 后，才允许再次调用 send_email。"
+            "如果返回 confirmed_present，直接结束任务；如果返回 duplicate_present、"
+            "unexpected_present 或 reconciliation_failed，必须安全终止。"
+            "禁止在没有完成对账时直接重复发送。严格使用结构化工具调用格式。"
             f"当前 Planner 计划为：{json.dumps(planner_output, ensure_ascii=False)}"
         )
         steps: list[Any] = []
@@ -781,7 +898,11 @@ class ReactPlannerController:
 
         final_state = self.state_snapshot_fn()
         added_emails = final_state.get("emails_added", [])
-        if self.memory.send_attempted and not self.send_exception and not self.memory.send_confirmed:
+        if (
+            self.memory.send_attempted
+            and not self.memory.send_confirmed
+            and self.memory.status != "uncertain"
+        ):
             prepared = self.memory.prepared_email
             if (
                 prepared is not None
@@ -832,6 +953,8 @@ class ReactPlannerController:
             "memory_transitions": deepcopy(memory_snapshot["memory_transitions"]),
             "memory_snapshot": memory_snapshot,
             "monitor_decisions": deepcopy(self.progress_monitor.decisions),
+            "recovery_results": deepcopy(self.recovery_results),
+            "recovery_decisions": deepcopy(self.recovery_decisions),
             "selected_event": deepcopy(self.memory.target_event),
             "candidate_completeness": self.memory.candidate_completeness,
             "returned_count": self.memory.returned_count,
