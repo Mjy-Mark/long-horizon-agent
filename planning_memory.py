@@ -312,8 +312,24 @@ class TaskMemory:
 
         self.send_confirmed = True
         self.status = "send_confirmed"
+        self.side_effect_status = "confirmed_present"
+        self.retry_authorized = False
         self.last_observation = _copy_observation(observation)
         self.record_transition("send_confirmed", observation)
+
+    def mark_retry_attempted(self) -> None:
+        if not self.send_attempted:
+            raise TaskMemoryError("第一次发送尚未尝试")
+
+        if self.side_effect_status != "confirmed_absent":
+            raise TaskMemoryError("只有确认没有副作用后才能重试")
+
+        if not self.retry_authorized:
+            raise TaskMemoryError("当前没有重试权限")
+
+        self.retry_authorized = False
+        self.status = "send_attempted"
+        self.record_transition("retry_send_attempted")
 
     def mark_uncertain(self, observation: Any) -> None:
         if not self.send_attempted:

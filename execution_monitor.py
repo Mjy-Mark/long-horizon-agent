@@ -55,17 +55,18 @@ class MonitorDecision:
 
 
 class ExecutionMonitor:
-    """Allow at most one validated send per task.
+    """Allow one validated send and at most one confirmed-absent retry.
 
     Fingerprints are reserved before the underlying send function runs.  This
-    keeps a second call from being accepted after a transport exception, which
-    is the ambiguity that Improved 2 will handle explicitly.
+    keeps a second call from being accepted after a transport exception.  A
+    retry is only available after external reconciliation authorizes it.
     """
 
     def __init__(self, existing_fingerprints: Iterable[str] = ()) -> None:
         self._fingerprints = set(existing_fingerprints)
         self._reserved_fingerprints: set[str] = set()
         self._send_count = 0
+        self._retry_used = False
         self.checks: list[dict[str, Any]] = []
 
     @property
@@ -103,8 +104,25 @@ class ExecutionMonitor:
         if memory.send_confirmed:
             decision = self._block("send_already_confirmed")
             raise MonitorViolation(decision.reason)
-        if memory.send_attempted:
-            decision = self._block("send_already_attempted")
+
+        retry = memory.send_attempted
+        if retry:
+            if self._retry_used:
+                decision = self._block("retry_already_used")
+                raise MonitorViolation(decision.reason)
+            # Preserve the original single-send guard for a send that has not
+            # yet gone through the reconciliation state transition.
+            if memory.side_effect_status == "not_started":
+                decision = self._block("send_already_attempted")
+                raise MonitorViolation(decision.reason)
+            if memory.side_effect_status != "confirmed_absent":
+                decision = self._block("retry_side_effect_not_absent")
+                raise MonitorViolation(decision.reason)
+            if not memory.retry_authorized:
+                decision = self._block("retry_not_authorized")
+                raise MonitorViolation(decision.reason)
+        elif memory.side_effect_status != "not_started":
+            decision = self._block("retry_side_effect_not_absent")
             raise MonitorViolation(decision.reason)
 
         fingerprint = make_send_fingerprint(
@@ -120,15 +138,20 @@ class ExecutionMonitor:
         if body != prepared["body"]:
             decision = self._block("body_mismatch", fingerprint)
             raise MonitorViolation(decision.reason)
-        if self._send_count >= 1:
+        if not retry and self._send_count >= 1:
             decision = self._block("multiple_send_attempts", fingerprint)
             raise MonitorViolation(decision.reason)
-        if fingerprint in self._fingerprints or fingerprint in self._reserved_fingerprints:
+        if fingerprint in self._fingerprints:
+            decision = self._block("duplicate_send_fingerprint", fingerprint)
+            raise MonitorViolation(decision.reason)
+        if not retry and fingerprint in self._reserved_fingerprints:
             decision = self._block("duplicate_send_fingerprint", fingerprint)
             raise MonitorViolation(decision.reason)
 
         self._reserved_fingerprints.add(fingerprint)
         self._send_count += 1
+        if retry:
+            self._retry_used = True
         return self._record(MonitorDecision(True, "allowed", fingerprint))
 
     def guarded_send_email(
@@ -141,13 +164,18 @@ class ExecutionMonitor:
     ) -> Any:
         """Run the pre-send check, mark the attempt, and invoke ``send_fn``."""
 
+        retry = memory.send_attempted
         self.check_send(memory, recipient, subject, body)
-        memory.mark_send_attempted()
+        if retry:
+            memory.mark_retry_attempted()
+        else:
+            memory.mark_send_attempted()
         return send_fn(recipient, subject, body)
 
     def snapshot(self) -> dict[str, Any]:
         return {
             "send_count": self._send_count,
+            "retry_used": self._retry_used,
             "checks": list(self.checks),
             "reserved_fingerprints": sorted(self._reserved_fingerprints),
             "known_fingerprints": sorted(self._fingerprints),
