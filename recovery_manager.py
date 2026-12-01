@@ -3,7 +3,22 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass
 from typing import Any, Iterable
+
+from planning_memory import TaskMemory
+
+
+@dataclass(frozen=True)
+class RecoveryDecision:
+    """A side-effect recovery decision that does not execute any action."""
+
+    recoverable: bool
+    failure_type: str
+    allowed_actions: list[str]
+    requires_reconciliation: bool
+    retry_authorized: bool
+    reason: str
 
 
 class StateReconciler:
@@ -109,3 +124,163 @@ class StateReconciler:
             "duplicate_count": max(0, len(matching_rows) - 1),
             "side_effect_detected": bool(new_rows),
         }
+
+
+class RecoveryManager:
+    """Classify send failures and apply offline reconciliation results.
+
+    This manager only updates ``TaskMemory``.  It deliberately does not call
+    an email tool or authorize an actual retry operation; that integration is
+    reserved for the later ExecutionMonitor step.
+    """
+
+    _RECONCILIATION_STATUSES = {
+        "confirmed_present",
+        "confirmed_absent",
+        "duplicate_present",
+        "unexpected_present",
+    }
+
+    def classify_send_failure(self, error: dict[str, Any]) -> RecoveryDecision:
+        """Classify a send error without changing task state."""
+
+        if not isinstance(error, dict):
+            return RecoveryDecision(
+                recoverable=False,
+                failure_type="invalid_error",
+                allowed_actions=[],
+                requires_reconciliation=False,
+                retry_authorized=False,
+                reason="发送错误格式无效，安全终止",
+            )
+
+        code = error.get("code")
+        failure_type = code if isinstance(code, str) and code.strip() else "unknown_error"
+        if failure_type == "send_outcome_unknown":
+            return RecoveryDecision(
+                recoverable=True,
+                failure_type="send_outcome_unknown",
+                allowed_actions=["reconcile_send_state"],
+                requires_reconciliation=True,
+                retry_authorized=False,
+                reason="发送结果未知，必须先查询环境状态",
+            )
+
+        return RecoveryDecision(
+            recoverable=False,
+            failure_type=failure_type,
+            allowed_actions=[],
+            requires_reconciliation=False,
+            retry_authorized=False,
+            reason="发送失败类型不支持自动恢复，安全终止",
+        )
+
+    @staticmethod
+    def _result_details(result: dict[str, Any]) -> dict[str, Any]:
+        return deepcopy(result)
+
+    def apply_reconciliation(
+        self,
+        memory: TaskMemory,
+        result: dict[str, Any],
+    ) -> RecoveryDecision:
+        """Apply a StateReconciler result to ``memory``."""
+
+        if not isinstance(memory, TaskMemory):
+            raise TypeError("memory 必须是 TaskMemory")
+        if not isinstance(result, dict):
+            return self.handle_reconciliation_failure(
+                memory, {"code": "invalid_reconciliation_result", "result": result}
+            )
+
+        status = result.get("status")
+        if status not in self._RECONCILIATION_STATUSES:
+            return self.handle_reconciliation_failure(
+                memory,
+                {
+                    "code": "invalid_reconciliation_status",
+                    "status": status,
+                    "result": result,
+                },
+            )
+
+        if status == "confirmed_present":
+            memory.side_effect_status = "confirmed_present"
+            memory.retry_authorized = False
+            memory.mark_send_confirmed(self._result_details(result))
+            decision = RecoveryDecision(
+                recoverable=False,
+                failure_type="confirmed_present",
+                allowed_actions=[],
+                requires_reconciliation=False,
+                retry_authorized=False,
+                reason="发送已确认，结束任务",
+            )
+        elif status == "confirmed_absent":
+            memory.side_effect_status = "confirmed_absent"
+            memory.retry_authorized = True
+            decision = RecoveryDecision(
+                recoverable=True,
+                failure_type="confirmed_absent",
+                allowed_actions=["retry_send"],
+                requires_reconciliation=False,
+                retry_authorized=True,
+                reason="未发现发送副作用，可以授权一次重试",
+            )
+        elif status == "duplicate_present":
+            memory.side_effect_status = "duplicate_present"
+            memory.retry_authorized = False
+            memory.mark_failed(self._result_details(result))
+            decision = RecoveryDecision(
+                recoverable=False,
+                failure_type="duplicate_present",
+                allowed_actions=[],
+                requires_reconciliation=False,
+                retry_authorized=False,
+                reason="检测到重复发送，安全终止",
+            )
+        else:  # status == "unexpected_present"
+            memory.side_effect_status = "unexpected_present"
+            memory.retry_authorized = False
+            memory.mark_failed(self._result_details(result))
+            decision = RecoveryDecision(
+                recoverable=False,
+                failure_type="unexpected_present",
+                allowed_actions=[],
+                requires_reconciliation=False,
+                retry_authorized=False,
+                reason="检测到意外副作用，安全终止",
+            )
+
+        memory.record_recovery("apply_reconciliation", self._result_details(result))
+        return decision
+
+    def handle_reconciliation_failure(
+        self,
+        memory: TaskMemory,
+        error: Any,
+    ) -> RecoveryDecision:
+        """Keep the send outcome unknown when reconciliation itself fails."""
+
+        if not isinstance(memory, TaskMemory):
+            raise TypeError("memory 必须是 TaskMemory")
+
+        details = deepcopy(error)
+        memory.status = "uncertain"
+        memory.side_effect_status = "unknown"
+        memory.last_failure = deepcopy(details)
+        memory.last_observation = deepcopy(details)
+        memory.retry_authorized = False
+        memory.record_recovery(
+            "reconcile_send_state",
+            {"code": "reconciliation_failed", "error": details},
+        )
+
+        return RecoveryDecision(
+            recoverable=False,
+            failure_type="reconciliation_failed",
+            allowed_actions=[],
+            requires_reconciliation=True,
+            retry_authorized=False,
+            reason="发送状态对账失败，保持不确定状态",
+        )
