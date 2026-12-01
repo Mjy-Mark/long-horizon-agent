@@ -135,6 +135,11 @@ class TaskMemory:
     candidate_completeness: str | None = None
     completeness_reason: str | None = None
     memory_transitions: list[dict[str, Any]] | None = None
+    side_effect_status: str = "not_started"
+    last_failure: dict[str, Any] | None = None
+    recovery_attempts: int = 0
+    recovery_history: list[dict[str, Any]] | None = None
+    retry_authorized: bool = False
 
     def __post_init__(self) -> None:
         if not self.task_id:
@@ -145,6 +150,21 @@ class TaskMemory:
             raise TaskMemoryError(f"未知状态: {self.status}")
         if self.memory_transitions is None:
             self.memory_transitions = []
+        if self.recovery_history is None:
+            self.recovery_history = []
+
+        if self.side_effect_status not in {
+            "not_started",
+            "unknown",
+            "confirmed_absent",
+            "confirmed_present",
+            "duplicate_present",
+            "unexpected_present",
+        }:
+            raise TaskMemoryError(f"未知副作用状态: {self.side_effect_status}")
+
+        if self.recovery_attempts < 0:
+            raise TaskMemoryError("recovery_attempts 不能为负数")
 
     def record_transition(self, label: str, details: Any = None) -> None:
         if self.memory_transitions is None:
@@ -299,8 +319,31 @@ class TaskMemory:
         if not self.send_attempted:
             raise TaskMemoryError("发送尚未尝试，不能标记为 uncertain")
         self.status = "uncertain"
+        self.side_effect_status = "unknown"
+        self.last_failure = _copy_observation(observation)
+        self.retry_authorized = False
         self.last_observation = _copy_observation(observation)
         self.record_transition("send_uncertain", observation)
+
+    def record_recovery(self, action: str, result: Any = None) -> None:
+        if not isinstance(action, str) or not action.strip():
+            raise TaskMemoryError("恢复动作不能为空")
+
+        if self.recovery_history is None:
+            self.recovery_history = []
+
+        self.recovery_attempts += 1
+
+        record = {
+            "attempt": self.recovery_attempts,
+            "action": action,
+            "result": _copy_observation(result),
+            "status": self.status,
+            "side_effect_status": self.side_effect_status,
+        }
+
+        self.recovery_history.append(record)
+        self.record_transition("recovery_recorded", record)
 
     def mark_failed(self, observation: Any) -> None:
         self.status = "failed"
@@ -324,6 +367,11 @@ class TaskMemory:
             "candidate_completeness": self.candidate_completeness,
             "completeness_reason": self.completeness_reason,
             "memory_transitions": deepcopy(self.memory_transitions),
+            "side_effect_status": self.side_effect_status,
+            "last_failure": deepcopy(self.last_failure),
+            "recovery_attempts": self.recovery_attempts,
+            "recovery_history": deepcopy(self.recovery_history),
+            "retry_authorized": self.retry_authorized,
         }
         json.dumps(snapshot, ensure_ascii=False)
         return snapshot
