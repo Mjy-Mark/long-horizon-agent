@@ -877,7 +877,15 @@ class ReactPlannerController:
             "只有 reconcile_send_state 返回 confirmed_absent 后，才允许再次调用 send_email。"
             "如果返回 confirmed_present，直接结束任务；如果返回 duplicate_present、"
             "unexpected_present 或 reconciliation_failed，必须安全终止。"
-            "禁止在没有完成对账时直接重复发送。严格使用结构化工具调用格式。"
+            "禁止在没有完成对账时直接重复发送。严格使用结构化工具调用格式。\n"
+            "1. If reconcile_send_state returns confirmed_absent with retry_authorized=true, "
+            "call send_email exactly once as the controlled retry. "
+            "Do not call reconcile_send_state again. "
+            "After the retry succeeds, call final_answer.\n"
+            "2. If send_email returns ok=true, or if the task is already confirmed as sent "
+            "(including confirmed_present or send_already_completed), "
+            "stop all further send attempts and call final_answer. "
+            "Do not call send_email again.\n"
             f"当前 Planner 计划为：{json.dumps(planner_output, ensure_ascii=False)}"
         )
         steps: list[Any] = []
