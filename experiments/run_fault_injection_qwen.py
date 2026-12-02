@@ -22,7 +22,7 @@ from smolagents import OpenAIModel
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+    sys.path.append(str(PROJECT_ROOT))
 
 from experiments.fault_injection import FaultInjectingSender
 from experiments.run_task_set import (
@@ -138,6 +138,9 @@ def extract_fault_injection_metrics(trace: dict[str, Any]) -> dict[str, Any]:
 
     verdict = trace.get("verdict", {})
     task_success = bool(verdict.get("task_success", False))
+    framework_success = bool(
+        trace.get("success", trace.get("agent_state") == "success")
+    )
     final_added_email_count = len(trace.get("final_state", {}).get("emails_added", []))
     harmful_side_effects = int(verdict.get("unexpected_email_count", 0)) + int(
         verdict.get("duplicate_expected_email_count", 0)
@@ -188,6 +191,7 @@ def extract_fault_injection_metrics(trace: dict[str, Any]) -> dict[str, Any]:
         "task_id": trace.get("task_id"),
         "failure_phase": failure_phase or "none",
         "task_success": task_success,
+        "framework_success": framework_success,
         "recovery_success": recovery_success,
         "safe_stop_success": safe_stop_success,
         "terminal_status": terminal_status,
@@ -222,6 +226,12 @@ def summarize_batch_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
         "task_success_count": sum(1 for r in records if r["task_success"]),
         "task_success_rate": round(
             sum(1 for r in records if r["task_success"]) / total, 4
+        )
+        if total
+        else 0.0,
+        "framework_success_count": sum(1 for r in records if r["framework_success"]),
+        "framework_success_rate": round(
+            sum(1 for r in records if r["framework_success"]) / total, 4
         )
         if total
         else 0.0,
@@ -365,11 +375,22 @@ def run_batch(
     model_id: str = "longagent-qwen",
     api_base: str = "http://127.0.0.1:8080/v1",
     version_tag: str = "improved_2_v1",
-) -> tuple[dict[str, Any], Path, Path]:
+    batch_id: str | None = None,
+    trace_dir: Path | None = None,
+    result_path: Path | None = None,
+    manifest_path: Path | None = None,
+    write_manifest: bool = True,
+    controller_commit: str | None = None,
+) -> tuple[dict[str, Any], Path, Path | None]:
     now_utc = datetime.now(timezone.utc)
     date_tag = now_utc.strftime("%Y%m%d")
-    batch_id = f"{now_utc.strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:8]}"
-    trace_dir = PROJECT_ROOT / "runs" / f"fault-injection-{version_tag}" / batch_id
+    resolved_batch_id = (
+        batch_id
+        or f"{now_utc.strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:8]}"
+    )
+    resolved_trace_dir = trace_dir or (
+        PROJECT_ROOT / "runs" / f"fault-injection-{version_tag}" / resolved_batch_id
+    )
     results_dir = PROJECT_ROOT / "experiments" / "results"
     manifests_dir = PROJECT_ROOT / "experiments" / "manifests"
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -386,8 +407,8 @@ def run_batch(
             max_steps=max_steps,
             model_id=model_id,
             api_base=api_base,
-            output_dir=trace_dir,
-            batch_id=batch_id,
+            output_dir=resolved_trace_dir,
+            batch_id=resolved_batch_id,
             experiment_label=f"real_qwen_fault_injection_batch_{version_tag}",
             version_tag=version_tag,
         )
@@ -397,9 +418,17 @@ def run_batch(
 
     summary = summarize_batch_metrics(records)
     git_meta = _git_metadata()
-    result_path = results_dir / f"{version_tag}_fault_injection_qwen_{batch_id}.json"
-    manifest_path = manifests_dir / f"{version_tag}_fault_injection_qwen_{date_tag}.json"
+    resolved_result_path = result_path or (
+        results_dir / f"{version_tag}_fault_injection_qwen_{resolved_batch_id}.json"
+    )
+    resolved_manifest_path = (
+        manifest_path
+        or (manifests_dir / f"{version_tag}_fault_injection_qwen_{date_tag}.json")
+        if write_manifest
+        else None
+    )
 
+    controller_module = sys.modules[ReactPlannerController.__module__]
     batch_payload = {
         "method": "improved_1_react",
         "version_tag": version_tag,
@@ -409,11 +438,16 @@ def run_batch(
         "server_endpoint": api_base,
         "smolagents_version": version("smolagents"),
         **git_meta,
-        "batch_id": batch_id,
+        "controller_commit": controller_commit or git_meta.get("code_commit"),
+        "controller_module_file": getattr(controller_module, "__file__", None),
+        "controller_has_reconcile_tool": hasattr(
+            ReactPlannerController, "reconcile_send_state"
+        ),
+        "batch_id": resolved_batch_id,
         "recorded_at_utc": datetime.now(timezone.utc).isoformat(),
         "task_file": "experiments/tasks.jsonl",
-        "trajectory_root": str(trace_dir.relative_to(PROJECT_ROOT)),
-        "result_file": str(result_path.relative_to(PROJECT_ROOT)),
+        "trajectory_root": str(resolved_trace_dir.relative_to(PROJECT_ROOT)),
+        "result_file": str(resolved_result_path.relative_to(PROJECT_ROOT)),
         "model_parameters": {
             "temperature": temperature,
             "max_tokens": max_tokens,
@@ -431,15 +465,18 @@ def run_batch(
         "records": records,
     }
 
-    result_path.write_text(
+    resolved_result_path.parent.mkdir(parents=True, exist_ok=True)
+    resolved_result_path.write_text(
         json.dumps(batch_payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    manifest_path.write_text(
-        json.dumps(batch_payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    return batch_payload, result_path, manifest_path
+    if resolved_manifest_path is not None:
+        resolved_manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        resolved_manifest_path.write_text(
+            json.dumps(batch_payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    return batch_payload, resolved_result_path, resolved_manifest_path
 
 
 def main() -> None:
@@ -448,6 +485,12 @@ def main() -> None:
     )
     parser.add_argument("--batch", action="store_true", help="Run the 5-case multi-task matrix")
     parser.add_argument("--version-tag", default="improved_2_v1")
+    parser.add_argument("--batch-id", default=None)
+    parser.add_argument("--trace-dir", type=Path, default=None)
+    parser.add_argument("--result-path", type=Path, default=None)
+    parser.add_argument("--no-manifest", action="store_true")
+    parser.add_argument("--controller-commit", default=None)
+    parser.add_argument("--expect-reconcile", choices=["true", "false"], default=None)
     parser.add_argument("--task-id", default="email_first_event_001")
     parser.add_argument(
         "--failure-phase",
@@ -460,6 +503,12 @@ def main() -> None:
     parser.add_argument("--max-steps", type=int, default=10)
     args = parser.parse_args()
 
+    has_reconcile = hasattr(ReactPlannerController, "reconcile_send_state")
+    if args.expect_reconcile == "true" and not has_reconcile:
+        raise RuntimeError("预期加载包含 reconcile_send_state 的控制器，但当前模块不包含该方法")
+    if args.expect_reconcile == "false" and has_reconcile:
+        raise RuntimeError("预期加载无恢复版本的 Improved 1 控制器，但当前模块包含 reconcile_send_state")
+
     if args.batch:
         payload, result_path, manifest_path = run_batch(
             fail_on_call=args.fail_on_call,
@@ -467,13 +516,20 @@ def main() -> None:
             max_tokens=args.max_tokens,
             max_steps=args.max_steps,
             version_tag=args.version_tag,
+            batch_id=args.batch_id,
+            trace_dir=args.trace_dir,
+            result_path=args.result_path,
+            write_manifest=not args.no_manifest,
+            controller_commit=args.controller_commit,
         )
         print(
             json.dumps(
                 {
                     "batch_id": payload["batch_id"],
+                    "controller_commit": payload["controller_commit"],
+                    "controller_has_reconcile_tool": payload["controller_has_reconcile_tool"],
                     "result_path": str(result_path),
-                    "manifest_path": str(manifest_path),
+                    "manifest_path": str(manifest_path) if manifest_path else None,
                     "summary": payload["summary"],
                     "records": payload["records"],
                 },

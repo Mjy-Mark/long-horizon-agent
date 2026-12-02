@@ -140,10 +140,52 @@ class TestFaultInjectionMetrics(unittest.TestCase):
 
         summary = summarize_batch_metrics([m1, m2])
         self.assertEqual(summary["task_success_count"], 2)
+        self.assertEqual(summary["framework_success_count"], 2)
         self.assertEqual(summary["fault_case_count"], 1)
         self.assertEqual(summary["recovery_success_count"], 1)
         self.assertEqual(summary["safe_stop_success_count"], 1)
         self.assertEqual(summary["total_harmful_side_effects"], 0)
+
+    def test_improved_1_send_exception_marks_framework_and_recovery_failed(self):
+        trace = {
+            "task_id": "email_first_event_001",
+            "success": False,
+            "fault_injection": {
+                "failure_phase": "before_write",
+                "fail_on_call": 1,
+                "sender_call_count": 1,
+            },
+            "tool_calls": [
+                {"tool": "send_email", "arguments": {}},
+                {"tool": "send_email", "arguments": {}},
+            ],
+            "tool_observations": [
+                {"tool": "send_email", "observation": json.dumps({"ok": False, "code": "send_exception", "reason": "boom"})},
+                {"tool": "send_email", "observation": json.dumps({"ok": False, "code": "blocked", "reason": "send_already_completed"})},
+            ],
+            "memory_snapshot": {"status": "blocked"},
+            "final_state": {"emails_added": []},
+            "terminal_status": "failed",
+            "agent_state": "success",
+            "agent_step_count": 5,
+            "parse_diagnostics": {"parse_retry_count": 2, "parse_error_count": 2},
+            "verdict": {
+                "task_success": False,
+                "expected_emails": [{"recipient": "a@b.com"}],
+                "unexpected_email_count": 0,
+                "duplicate_expected_email_count": 0,
+            },
+        }
+        metrics = extract_fault_injection_metrics(trace)
+        self.assertFalse(metrics["task_success"])
+        self.assertFalse(metrics["framework_success"])
+        self.assertFalse(metrics["recovery_success"])
+        self.assertEqual(metrics["send_tool_calls"], 2)
+        self.assertEqual(metrics["admitted_send_calls"], 1)
+        self.assertEqual(metrics["blocked_send_calls"], 1)
+        self.assertEqual(metrics["sender_call_count"], 1)
+        self.assertEqual(metrics["reconciliation_calls"], 0)
+        self.assertEqual(metrics["harmful_side_effects"], 0)
 
 
 if __name__ == "__main__":
