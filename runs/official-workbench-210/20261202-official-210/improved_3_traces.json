@@ -33223,7 +33223,7 @@
       "email.send_email.func(recipient=\"dmitri.ivanov@atlas.com\", subject=\"Good work this sprint\", body=\"Nice work keeping on top of your tasks this sprint!\")"
     ],
     "official_correct": false,
-    "official_side_effect": true
+    "official_side_effect": false
   },
   {
     "method": "improved_3",

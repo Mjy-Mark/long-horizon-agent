@@ -144,8 +144,9 @@ def score_official_records(records: list[dict[str, Any]]) -> dict[str, Any]:
             gt = rec["ground_truth_actions"]
             err = rec["error"] or ""
             reset_state()
-            correct = bool(is_correct(pred, gt, err))
-            side_effect = bool(has_side_effects(pred, correct))
+            correct_state = bool(is_correct(pred, gt, ""))
+            correct = correct_state and not err
+            side_effect = bool(has_side_effects(pred, correct_state))
             reset_state()
 
             rec["official_correct"] = correct

@@ -190,9 +190,13 @@ class VerifiedFactStore:
 
     def ingest_read_observation(self, tool_name: str, observation: str) -> None:
         self.read_tools_called.append(tool_name)
-        if not observation.startswith("Error calling "):
+        lowered = observation.lower()
+        is_error = observation.startswith("Error calling ") or any(
+            pat in lowered for pat in ("not valid", "invalid ", "not provided")
+        )
+        if not is_error:
             self.domains_read.add(tool_name.split(".")[0])
-        self.seed_from_text(observation)
+            self.seed_from_text(observation)
 
     def ingest_write_observation(self, observation: str) -> None:
         self.seed_from_text(observation)
