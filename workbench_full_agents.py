@@ -103,6 +103,274 @@ GENERAL_PLAN_RESPONSE_FORMAT: dict[str, Any] = {
     },
 }
 
+DYNAMIC_SUBGOAL_PLAN_RESPONSE_FORMAT: dict[str, Any] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "WorkBenchDynamicSubgoalPlan",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "goal": {"type": "string"},
+                "is_conditional": {"type": "boolean"},
+                "condition_expression": {"type": "string"},
+                "subgoals": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "properties": {
+                            "id": {"type": "string"},
+                            "kind": {"type": "string", "enum": ["read", "write"]},
+                            "tool_hint": {"type": "string"},
+                            "description": {"type": "string"},
+                            "depends_on": {"type": "array", "items": {"type": "string"}},
+                        },
+                        "required": ["id", "kind", "tool_hint", "description", "depends_on"],
+                    },
+                },
+            },
+            "required": ["goal", "is_conditional", "condition_expression", "subgoals"],
+        },
+    },
+}
+
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_ENTITY_ID_RE = re.compile(r"\b\d{8}\b")
+_GROUNDED_EMAIL_FIELDS: dict[str, tuple[str, ...]] = {
+    "email.send_email": ("recipient",),
+    "email.forward_email": ("recipient",),
+    "calendar.create_event": ("participant_email",),
+    "project_management.create_task": ("assigned_to_email",),
+    "customer_relationship_manager.add_customer": ("assigned_to_email",),
+}
+_GROUNDED_ID_FIELDS: dict[str, str] = {
+    "calendar.delete_event": "event_id",
+    "calendar.update_event": "event_id",
+    "email.delete_email": "email_id",
+    "email.forward_email": "email_id",
+    "email.reply_email": "email_id",
+    "project_management.delete_task": "task_id",
+    "project_management.update_task": "task_id",
+    "customer_relationship_manager.delete_customer": "customer_id",
+    "customer_relationship_manager.update_customer": "customer_id",
+}
+_APP_REJECTION_PATTERNS = (
+    "not valid",
+    "invalid ",
+    "not found",
+    "not provided",
+    "does not exist",
+    "no customer found",
+    "no event found",
+    "no email found",
+    "no task found",
+)
+
+
+class VerifiedFactStore:
+    """Tracks grounded entities (emails, 8-digit IDs, read domains) from observations."""
+
+    def __init__(self, task_text: str = "") -> None:
+        self.verified_emails: set[str] = set()
+        self.verified_ids: set[str] = set()
+        self.domains_read: set[str] = set()
+        self.read_tools_called: list[str] = []
+        self.seed_from_text(task_text)
+
+    def seed_from_text(self, text: str) -> None:
+        if not text:
+            return
+        for email in _EMAIL_RE.findall(text):
+            self.verified_emails.add(email.lower())
+        for eid in _ENTITY_ID_RE.findall(text):
+            self.verified_ids.add(eid)
+
+    def ingest_read_observation(self, tool_name: str, observation: str) -> None:
+        self.read_tools_called.append(tool_name)
+        if not observation.startswith("Error calling "):
+            self.domains_read.add(tool_name.split(".")[0])
+        self.seed_from_text(observation)
+
+    def ingest_write_observation(self, observation: str) -> None:
+        self.seed_from_text(observation)
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "domains_read": sorted(self.domains_read),
+            "verified_emails": sorted(self.verified_emails)[:12],
+            "verified_ids_count": len(self.verified_ids),
+        }
+
+
+class SubgoalStateTracker:
+    """Maintains dynamic subgoal progress and condition-aware completion checks."""
+
+    def __init__(self, plan: dict[str, Any], task: str, available_write_tools: set[str]) -> None:
+        self.goal: str = str(plan.get("goal", task))
+        self.is_conditional: bool = bool(plan.get("is_conditional", False))
+        self.condition_expression: str = str(plan.get("condition_expression", "none"))
+        self.has_otherwise_branch: bool = bool(
+            re.search(r"\b(otherwise|or else)\b", task, flags=re.IGNORECASE)
+        )
+        self.available_write_tools = set(available_write_tools)
+        self.subgoals: list[dict[str, Any]] = []
+        for idx, sg in enumerate(plan.get("subgoals", []), 1):
+            if not isinstance(sg, dict):
+                continue
+            self.subgoals.append(
+                {
+                    "id": str(sg.get("id") or f"sg_{idx}"),
+                    "kind": str(sg.get("kind", "read")),
+                    "tool_hint": str(sg.get("tool_hint", "")),
+                    "description": str(sg.get("description", "")),
+                    "depends_on": list(sg.get("depends_on", [])),
+                    "status": "pending",
+                }
+            )
+        self.successful_writes: list[str] = []
+        self.crm_search_hit_cap: bool = False
+        self.crm_deletes_since_search: int = 0
+        self.completion_nudges: int = 0
+        self.max_completion_nudges: int = 2
+
+    def record_read(self, tool_name: str, observation: str) -> None:
+        domain = tool_name.split(".")[0]
+        for sg in self.subgoals:
+            if sg["kind"] == "read" and sg["status"] == "pending":
+                hint = sg["tool_hint"]
+                if hint == tool_name or (hint and hint.split(".")[0] == domain):
+                    sg["status"] = "completed"
+        if tool_name == "customer_relationship_manager.search_customers":
+            id_hits = len(_ENTITY_ID_RE.findall(observation))
+            self.crm_search_hit_cap = id_hits >= 5
+            self.crm_deletes_since_search = 0
+
+    def record_write(self, tool_name: str, *, succeeded: bool, rejected: bool) -> None:
+        if not succeeded or rejected:
+            return
+        self.successful_writes.append(tool_name)
+        matched = False
+        for sg in self.subgoals:
+            if sg["kind"] == "write" and sg["status"] == "pending":
+                if sg["tool_hint"] == tool_name:
+                    if not matched:
+                        sg["status"] = "completed"
+                        matched = True
+                    elif self.has_otherwise_branch:
+                        # Avoid prompting the model to execute both sides of an if/otherwise branch.
+                        sg["status"] = "skipped_alternative_branch"
+        if tool_name == "customer_relationship_manager.delete_customer":
+            self.crm_deletes_since_search += 1
+
+    def progress_line(self, fact_store: VerifiedFactStore) -> str:
+        done = [sg["id"] for sg in self.subgoals if sg["status"] == "completed"]
+        pending = [
+            f"{sg['id']}({sg['kind']}:{sg['tool_hint']})"
+            for sg in self.subgoals
+            if sg["status"] == "pending"
+        ]
+        emails = sorted(fact_store.verified_emails)[:8]
+        return (
+            f"[Subgoal Progress] completed={done} | pending={pending} | "
+            f"verified_emails={emails} | verified_ids_count={len(fact_store.verified_ids)}"
+        )
+
+    def check_completion_gate(
+        self,
+        monitor: "GenericSideEffectMonitor",
+        fact_store: VerifiedFactStore,
+    ) -> str | None:
+        """Return a continuation prompt if the agent stopped prematurely, else None."""
+        if self.completion_nudges >= self.max_completion_nudges:
+            return None
+
+        # 1. Never exit silently with an unreconciled uncertain side effect.
+        unreconciled = [
+            p
+            for p in monitor.pending_by_id.values()
+            if p.status == "uncertain"
+            and not any(
+                h.get("status") == "reconciliation_failed"
+                for h in p.reconciliation_history
+            )
+        ]
+        if unreconciled:
+            self.completion_nudges += 1
+            ids = [p.action_id for p in unreconciled]
+            return (
+                f"Action(s) {ids} have uncertain side-effect status. "
+                "You MUST call reconcile_action_state(action_id=...) before finishing."
+            )
+
+        # 2. Pagination replanning: deleted a full 5-item CRM search page without re-querying.
+        if self.crm_search_hit_cap and self.crm_deletes_since_search >= 5:
+            self.completion_nudges += 1
+            return (
+                "Your previous customer_relationship_manager.search_customers returned 5 records "
+                "(the tool's per-call cap) and you deleted 5 records. Re-run "
+                "customer_relationship_manager.search_customers now to check whether additional "
+                "matching records still remain before finishing."
+            )
+
+        # 3. Pending write subgoal when condition was already confirmed true (or unconditional).
+        executed_write_set = set(self.successful_writes)
+        pending_distinct_writes = [
+            sg
+            for sg in self.subgoals
+            if sg["kind"] == "write"
+            and sg["status"] == "pending"
+            and sg["tool_hint"] in self.available_write_tools
+            and sg["tool_hint"] not in executed_write_set
+        ]
+
+        if self.successful_writes and pending_distinct_writes and not self.has_otherwise_branch:
+            self.completion_nudges += 1
+            desc = "; ".join(
+                f"{sg['id']} ({sg['tool_hint']}: {sg['description']})"
+                for sg in pending_distinct_writes
+            )
+            return (
+                "You have not completed all required subgoals yet. "
+                f"Remaining pending write subgoal(s): {desc}. "
+                f"Verified emails so far: {sorted(fact_store.verified_emails)[:8]}. "
+                "Complete the remaining required action(s) before giving your final answer."
+            )
+
+        # 4. Unconditional task that performed read(s) but zero writes yet.
+        if (
+            not self.is_conditional
+            and not self.successful_writes
+            and pending_distinct_writes
+            and monitor.read_call_count >= 1
+        ):
+            self.completion_nudges += 1
+            desc = "; ".join(
+                f"{sg['id']} ({sg['tool_hint']}: {sg['description']})"
+                for sg in pending_distinct_writes
+            )
+            return (
+                "This task requires executing the planned action(s), but none have succeeded yet. "
+                f"Pending write subgoal(s): {desc}. "
+                f"Verified emails: {sorted(fact_store.verified_emails)[:8]}. "
+                "Gather any missing verified email/ID/availability facts and execute the required action(s)."
+            )
+
+        return None
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "goal": self.goal,
+            "is_conditional": self.is_conditional,
+            "condition_expression": self.condition_expression,
+            "has_otherwise_branch": self.has_otherwise_branch,
+            "subgoals": deepcopy(self.subgoals),
+            "successful_writes": list(self.successful_writes),
+            "completion_nudges": self.completion_nudges,
+        }
+
 
 def make_action_fingerprint(tool_name: str, arguments: dict[str, Any]) -> str:
     """Stable SHA-256 fingerprint for one side-effecting tool invocation."""
@@ -454,9 +722,13 @@ class GenericSideEffectMonitor:
         *,
         enable_recovery: bool = False,
         require_read_before_write: bool = True,
+        fact_store: VerifiedFactStore | None = None,
+        require_calendar_check_for_free_slot: bool = False,
     ) -> None:
         self.enable_recovery = enable_recovery
         self.require_read_before_write = require_read_before_write
+        self.fact_store = fact_store
+        self.require_calendar_check_for_free_slot = require_calendar_check_for_free_slot
         self.read_call_count = 0
         self.admitted_side_effect_calls = 0
         self.blocked_side_effect_calls = 0
@@ -518,6 +790,68 @@ class GenericSideEffectMonitor:
                 "missing_required_arguments",
                 {"missing": missing},
             ), False
+
+        # Subgoal-level fact grounding & precondition guards (enabled in Improved 3).
+        if self.fact_store is not None:
+            # 1. Verify employee/participant/recipient email addresses came from tool observations.
+            email_fields = list(_GROUNDED_EMAIL_FIELDS.get(tool_name, ()))
+            if (
+                tool_name == "customer_relationship_manager.update_customer"
+                and str(arguments.get("field", "")).strip() == "assigned_to_email"
+            ):
+                email_fields.append("new_value")
+            for field_name in email_fields:
+                raw_val = str(arguments.get(field_name, "") or "").strip()
+                if raw_val and raw_val.lower() not in self.fact_store.verified_emails:
+                    return self._block(
+                        tool_name,
+                        "ungrounded_email_argument",
+                        {
+                            "field": field_name,
+                            "value": raw_val,
+                            "hint": (
+                                f"Email '{raw_val}' was not found in verified tool observations. "
+                                "Call company_directory.find_email_address or search the relevant "
+                                "records first to obtain the exact verified email address."
+                            ),
+                            "verified_emails": sorted(self.fact_store.verified_emails)[:8],
+                        },
+                    ), False
+
+            # 2. Verify entity IDs for delete/update/forward/reply came from tool observations.
+            id_field = _GROUNDED_ID_FIELDS.get(tool_name)
+            if id_field:
+                raw_id = str(arguments.get(id_field, "") or "").strip()
+                if raw_id and raw_id not in self.fact_store.verified_ids:
+                    return self._block(
+                        tool_name,
+                        "ungrounded_entity_id",
+                        {
+                            "field": id_field,
+                            "value": raw_id,
+                            "hint": (
+                                f"ID '{raw_id}' was not found in verified tool observations. "
+                                "Search for the target record first to obtain its exact 8-digit ID."
+                            ),
+                        },
+                    ), False
+
+            # 3. Verify calendar availability was inspected before scheduling into a free slot.
+            if (
+                tool_name == "calendar.create_event"
+                and self.require_calendar_check_for_free_slot
+                and "calendar" not in self.fact_store.domains_read
+            ):
+                return self._block(
+                    tool_name,
+                    "calendar_availability_not_checked",
+                    {
+                        "hint": (
+                            "Call calendar.search_events for the target date first to inspect "
+                            "existing meetings and find the earliest free slot between 09:00 and 18:00."
+                        )
+                    },
+                ), False
 
         fingerprint = make_action_fingerprint(tool_name, arguments)
         existing = self.pending_by_fingerprint.get(fingerprint)
@@ -613,13 +947,28 @@ class GenericSideEffectMonitor:
             }, True
 
         # Tool returned normally without exception.
+        raw_text = str(raw_result)
+        if self.fact_store is not None:
+            lowered = raw_text.lower()
+            if any(pat in lowered for pat in _APP_REJECTION_PATTERNS):
+                pending.status = "rejected"
+                pending.side_effect_status = "confirmed_absent"
+                pending.retry_authorized = False
+                return {
+                    "ok": False,
+                    "code": "tool_rejected",
+                    "action_id": pending.action_id,
+                    "result": raw_text,
+                }, True
+            self.fact_store.ingest_write_observation(raw_text)
+
         pending.status = "confirmed"
         pending.side_effect_status = "confirmed_present"
         pending.retry_authorized = False
         return {
             "ok": True,
             "action_id": pending.action_id,
-            "result": str(raw_result),
+            "result": raw_text,
         }, True
 
     def reconcile_action_state(
@@ -794,6 +1143,70 @@ def _generate_general_plan(
     }
 
 
+def _generate_dynamic_subgoal_plan(
+    route: Any,
+    task: str,
+    tools: list[Any],
+    datetime_prefix: str,
+    temperature: float = 0.0,
+) -> dict[str, Any]:
+    ensure_workbench_on_path()
+    from src.evals.agent import _create_with_deadline, _get_openai_client
+
+    read_tools = [t.name for t in tools if t.name not in SIDE_EFFECT_TOOL_SPECS]
+    write_tools = [t.name for t in tools if t.name in SIDE_EFFECT_TOOL_SPECS]
+    client = _get_openai_client(route.api_key, route.base_url)
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                f"{datetime_prefix}\n"
+                "Decompose the user's WorkBench request into ordered, typed subgoals (read vs write) as strict JSON. "
+                "Do NOT invent IDs, emails, or outputs. "
+                "Include read subgoals for looking up employee emails (company_directory.find_email_address), "
+                "checking calendar availability (calendar.search_events) before booking a free slot, "
+                "and checking every condition mentioned in the task. "
+                "Set is_conditional=true if the task has an if/unless condition that may require zero write actions. "
+                "For mutually exclusive if/otherwise branches, do NOT duplicate write subgoals for both branches; "
+                "describe the branch choice inside one subgoal. "
+                f"Available read tools: {', '.join(read_tools)}. "
+                f"Available write tools: {', '.join(write_tools)}."
+            ),
+        },
+        {"role": "user", "content": task},
+    ]
+    kwargs: dict[str, Any] = {
+        "model": route.model_id,
+        "messages": messages,
+        "response_format": DYNAMIC_SUBGOAL_PLAN_RESPONSE_FORMAT,
+        "max_tokens": 500,
+    }
+    if route.supports_temperature:
+        kwargs["temperature"] = temperature
+    response = _create_with_deadline(client, **kwargs)
+    raw = response.choices[0].message.content or "{}"
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict) and isinstance(parsed.get("subgoals"), list) and parsed["subgoals"]:
+            return parsed
+    except json.JSONDecodeError:
+        pass
+    return {
+        "goal": task,
+        "is_conditional": bool(re.search(r"\b(if|unless)\b", task, flags=re.IGNORECASE)),
+        "condition_expression": "Verify all conditions in user request",
+        "subgoals": [
+            {
+                "id": "sg_1",
+                "kind": "read",
+                "tool_hint": read_tools[0] if read_tools else "",
+                "description": "Gather required verified facts",
+                "depends_on": [],
+            }
+        ],
+    }
+
+
 def _call_structured_safe(
     route: Any,
     system_prompt: str,
@@ -876,11 +1289,11 @@ def run_full_workbench_task(
     temperature: float = 0.0,
     fault_injector: MultiToolFaultInjector | None = None,
 ) -> dict[str, Any]:
-    """Run one official WorkBench task under ``baseline``, ``improved_1``, or ``improved_2_v2``.
+    """Run one official WorkBench task under ``baseline``, ``improved_1``, ``improved_2_v2``, or ``improved_3``.
 
     Assumes caller resets thread-local ToolState before/after calling.
     """
-    if method not in {"baseline", "improved_1", "improved_2_v2"}:
+    if method not in {"baseline", "improved_1", "improved_2_v2", "improved_3"}:
         raise ValueError(f"未知方法: {method}")
 
     ensure_workbench_on_path()
@@ -899,21 +1312,49 @@ def run_full_workbench_task(
     tools_schema, original_by_sanitized = _sanitized_tool_schemas(tools)
     tool_map = {t.name: t for t in tools}
     has_read_tools = any(t.name not in SIDE_EFFECT_TOOL_SPECS for t in tools)
+    available_write_tools = {t.name for t in tools if t.name in SIDE_EFFECT_TOOL_SPECS}
 
     planner_output: dict[str, Any] | None = None
     monitor: GenericSideEffectMonitor | None = None
+    fact_store: VerifiedFactStore | None = None
+    subgoal_tracker: SubgoalStateTracker | None = None
 
     if method == "baseline":
         system_prompt = datetime_prefix + " " + ACT_WITHOUT_CONFIRMATION_SUFFIX.strip()
     else:
-        enable_recovery = method == "improved_2_v2"
-        monitor = GenericSideEffectMonitor(
-            enable_recovery=enable_recovery,
-            require_read_before_write=True,
-        )
-        planner_output = _generate_general_plan(
-            route, task, tools, datetime_prefix, temperature=temperature
-        )
+        enable_recovery = method in {"improved_2_v2", "improved_3"}
+        enable_dynamic_subgoals = method == "improved_3"
+
+        if enable_dynamic_subgoals:
+            fact_store = VerifiedFactStore(task_text=task)
+            needs_free_slot = bool(
+                re.search(
+                    r"\b(free|available|earliest time|first time)\b",
+                    task,
+                    flags=re.IGNORECASE,
+                )
+            )
+            monitor = GenericSideEffectMonitor(
+                enable_recovery=True,
+                require_read_before_write=True,
+                fact_store=fact_store,
+                require_calendar_check_for_free_slot=needs_free_slot,
+            )
+            planner_output = _generate_dynamic_subgoal_plan(
+                route, task, tools, datetime_prefix, temperature=temperature
+            )
+            subgoal_tracker = SubgoalStateTracker(
+                planner_output, task, available_write_tools
+            )
+        else:
+            monitor = GenericSideEffectMonitor(
+                enable_recovery=enable_recovery,
+                require_read_before_write=True,
+            )
+            planner_output = _generate_general_plan(
+                route, task, tools, datetime_prefix, temperature=temperature
+            )
+
         if enable_recovery:
             tools_schema = list(tools_schema) + [_reconcile_tool_schema()]
             original_by_sanitized = dict(original_by_sanitized)
@@ -929,6 +1370,16 @@ def run_full_workbench_task(
             "If the condition is not satisfied or no target exists, perform NO write tool calls and give your final answer.\n"
             "- Never repeat an identical write/side-effect call that already succeeded.\n"
         )
+        if enable_dynamic_subgoals:
+            base_guidance += (
+                "Dynamic Subgoal & Fact-Grounding Rules:\n"
+                "- Every email address or 8-digit entity ID passed to a write tool MUST come from verified tool observations "
+                "(e.g., company_directory.find_email_address or search_* results). Never invent '@example.com' addresses.\n"
+                "- Before booking a meeting at an earliest free/available time, call calendar.search_events for that date "
+                "and pick the earliest non-overlapping slot between 09:00 and 18:00.\n"
+                "- Track [Subgoal Progress] after every step. Complete ALL required write subgoals whose condition is satisfied "
+                "before giving your final answer; if a search returned 5 records during a 'delete all' task, re-search after deleting.\n"
+            )
         if enable_recovery:
             base_guidance += (
                 "Recovery & Termination Rules:\n"
@@ -975,6 +1426,24 @@ def run_full_workbench_task(
             tc["name"] = _sanitize_tool_name(tc["name"])
 
         if not response["tool_calls"]:
+            if (
+                subgoal_tracker is not None
+                and monitor is not None
+                and fact_store is not None
+            ):
+                nudge = subgoal_tracker.check_completion_gate(monitor, fact_store)
+                if nudge is not None and step_idx < max_iterations:
+                    messages.append({"role": "assistant", "content": response["content"]})
+                    messages.append({"role": "user", "content": nudge})
+                    trace_steps.append(
+                        {
+                            "step": step_idx,
+                            "action": "completion_gate_nudge",
+                            "action_input": response["content"],
+                            "observation": nudge,
+                        }
+                    )
+                    continue
             output = response["content"]
             trace_steps.append(
                 {
@@ -1086,7 +1555,13 @@ def run_full_workbench_task(
                     )
                     observation = json.dumps(obs_dict, ensure_ascii=False)
                     if admitted:
-                        if obs_dict.get("ok") or (
+                        rejected = obs_dict.get("code") == "tool_rejected"
+                        succeeded = bool(obs_dict.get("ok"))
+                        if subgoal_tracker is not None:
+                            subgoal_tracker.record_write(
+                                action, succeeded=succeeded, rejected=rejected
+                            )
+                        if succeeded or rejected or (
                             fault_injector is not None
                             and fault_injector.failure_phase == "after_write"
                         ):
@@ -1102,6 +1577,10 @@ def run_full_workbench_task(
                     observation = str(t(**str_input))
                 except Exception as exc:
                     observation = f"Error calling {action}: {exc}"
+                if fact_store is not None:
+                    fact_store.ingest_read_observation(action, observation)
+                if subgoal_tracker is not None:
+                    subgoal_tracker.record_read(action, observation)
                 admitted_steps.append((action, str_input))
                 all_function_calls.append(
                     convert_intermediate_step_to_function_call(action, str_input)
@@ -1115,8 +1594,11 @@ def run_full_workbench_task(
                     "observation": observation,
                 }
             )
+            tool_content = observation
+            if subgoal_tracker is not None and fact_store is not None:
+                tool_content = f"{observation}\n{subgoal_tracker.progress_line(fact_store)}"
             tool_result_messages.append(
-                {"role": "tool", "tool_call_id": tool_call["id"], "content": observation}
+                {"role": "tool", "tool_call_id": tool_call["id"], "content": tool_content}
             )
 
         messages.extend(tool_result_messages)
@@ -1174,6 +1656,12 @@ def run_full_workbench_task(
         ),
         "has_failed_actions": (
             monitor.has_failed_actions() if monitor is not None else False
+        ),
+        "subgoal_state": (
+            subgoal_tracker.snapshot() if subgoal_tracker is not None else None
+        ),
+        "verified_facts": (
+            fact_store.summary() if fact_store is not None else None
         ),
         "framework_success": framework_success,
         "parse_errors": parse_error_count,

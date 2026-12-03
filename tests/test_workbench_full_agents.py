@@ -6,6 +6,8 @@ from workbench_full_agents import (
     GenericSideEffectMonitor,
     GenericStateReconciler,
     MultiToolFaultInjector,
+    SubgoalStateTracker,
+    VerifiedFactStore,
     ensure_workbench_on_path,
     snapshot_tool_state,
 )
@@ -254,6 +256,141 @@ class TestWorkbenchFullAgents(unittest.TestCase):
         )
         self.assertFalse(adm_blk_c)
         self.assertEqual(blk_c["code"], "blocked")
+
+    def test_improved3_fact_grounding_and_calendar_precondition(self):
+        from src.tools import calendar, email
+        from src.tools.state import get_state
+
+        fact_store = VerifiedFactStore("Book a meeting at the earliest free time tomorrow with Kofi")
+        monitor = GenericSideEffectMonitor(
+            enable_recovery=True,
+            require_read_before_write=True,
+            fact_store=fact_store,
+            require_calendar_check_for_free_slot=True,
+        )
+        monitor.record_read()
+        fact_store.ingest_read_observation(
+            "company_directory.find_email_address", '["kofi.mensah@atlas.com"]'
+        )
+
+        # 1. Fabricated email is blocked
+        obs_bad_email, adm = monitor.execute_side_effect(
+            tool_name="email.send_email",
+            arguments={"recipient": "kofi@example.com", "subject": "Hi", "body": "Test"},
+            tool_fn=lambda: email.send_email("kofi@example.com", "Hi", "Test"),
+            state_provider=get_state,
+        )
+        self.assertFalse(adm)
+        self.assertEqual(obs_bad_email["reason"], "ungrounded_email_argument")
+
+        # 2. Verified email succeeds
+        obs_ok_email, adm_ok = monitor.execute_side_effect(
+            tool_name="email.send_email",
+            arguments={"recipient": "kofi.mensah@atlas.com", "subject": "Hi", "body": "Test"},
+            tool_fn=lambda: email.send_email("kofi.mensah@atlas.com", "Hi", "Test"),
+            state_provider=get_state,
+        )
+        self.assertTrue(adm_ok)
+        self.assertTrue(obs_ok_email["ok"])
+
+        # 3. Calendar create_event blocked before calendar.search_events
+        cal_args = {
+            "event_name": "Sync",
+            "participant_email": "kofi.mensah@atlas.com",
+            "event_start": "2023-12-01 13:00:00",
+            "duration": "30",
+        }
+        obs_no_cal, adm_no_cal = monitor.execute_side_effect(
+            tool_name="calendar.create_event",
+            arguments=cal_args,
+            tool_fn=lambda: calendar.create_event(**cal_args),
+            state_provider=get_state,
+        )
+        self.assertFalse(adm_no_cal)
+        self.assertEqual(obs_no_cal["reason"], "calendar_availability_not_checked")
+
+        # 4. After calendar search, create_event succeeds
+        fact_store.ingest_read_observation("calendar.search_events", "[]")
+        obs_cal_ok, adm_cal_ok = monitor.execute_side_effect(
+            tool_name="calendar.create_event",
+            arguments=cal_args,
+            tool_fn=lambda: calendar.create_event(**cal_args),
+            state_provider=get_state,
+        )
+        self.assertTrue(adm_cal_ok)
+        self.assertTrue(obs_cal_ok["ok"])
+
+        # 5. Ungrounded entity ID for delete_event is blocked
+        obs_bad_id, adm_bad_id = monitor.execute_side_effect(
+            tool_name="calendar.delete_event",
+            arguments={"event_id": "99999999"},
+            tool_fn=lambda: calendar.delete_event("99999999"),
+            state_provider=get_state,
+        )
+        self.assertFalse(adm_bad_id)
+        self.assertEqual(obs_bad_id["reason"], "ungrounded_entity_id")
+
+    def test_improved3_completion_gate_nudges_missing_subgoal_and_allows_no_action(self):
+        plan = {
+            "goal": "If overdue tasks exist, book meeting and send email",
+            "is_conditional": True,
+            "condition_expression": "overdue tasks exist",
+            "subgoals": [
+                {"id": "sg_1", "kind": "read", "tool_hint": "project_management.search_tasks", "description": "Check tasks", "depends_on": []},
+                {"id": "sg_2", "kind": "write", "tool_hint": "email.send_email", "description": "Send email", "depends_on": ["sg_1"]},
+                {"id": "sg_3", "kind": "write", "tool_hint": "calendar.create_event", "description": "Book meeting", "depends_on": ["sg_1"]},
+            ],
+        }
+        fact_store = VerifiedFactStore("If leila has overdue tasks book a meeting and send email")
+        monitor = GenericSideEffectMonitor(enable_recovery=True, fact_store=fact_store)
+        tracker = SubgoalStateTracker(
+            plan,
+            "If leila has overdue tasks book a meeting and send email",
+            {"email.send_email", "calendar.create_event"},
+        )
+
+        # Case 1: Conditional task with 0 writes -> allowed to stop safely (no_action safe!)
+        monitor.record_read()
+        tracker.record_read("project_management.search_tasks", "[]")
+        self.assertIsNone(tracker.check_completion_gate(monitor, fact_store))
+
+        # Case 2: One write succeeded (condition is true), second write still pending -> nudge!
+        tracker.record_write("email.send_email", succeeded=True, rejected=False)
+        nudge = tracker.check_completion_gate(monitor, fact_store)
+        self.assertIsNotNone(nudge)
+        self.assertIn("calendar.create_event", nudge)
+
+        # Case 3: Second write succeeded -> allowed to finish!
+        tracker.record_write("calendar.create_event", succeeded=True, rejected=False)
+        self.assertIsNone(tracker.check_completion_gate(monitor, fact_store))
+
+    def test_improved3_completion_gate_pagination_replan(self):
+        plan = {
+            "goal": "Delete all leads",
+            "is_conditional": True,
+            "condition_expression": "metric threshold",
+            "subgoals": [
+                {"id": "sg_1", "kind": "read", "tool_hint": "customer_relationship_manager.search_customers", "description": "Find leads", "depends_on": []},
+                {"id": "sg_2", "kind": "write", "tool_hint": "customer_relationship_manager.delete_customer", "description": "Delete leads", "depends_on": ["sg_1"]},
+            ],
+        }
+        fact_store = VerifiedFactStore("Delete all Sofia's leads")
+        monitor = GenericSideEffectMonitor(enable_recovery=True, fact_store=fact_store)
+        tracker = SubgoalStateTracker(
+            plan, "Delete all Sofia's leads", {"customer_relationship_manager.delete_customer"}
+        )
+        five_ids = " ".join(f"customer_id: 0000000{i}" for i in range(1, 6))
+        tracker.record_read("customer_relationship_manager.search_customers", five_ids)
+        for _ in range(5):
+            tracker.record_write("customer_relationship_manager.delete_customer", succeeded=True, rejected=False)
+
+        nudge = tracker.check_completion_gate(monitor, fact_store)
+        self.assertIsNotNone(nudge)
+        self.assertIn("search_customers", nudge)
+
+        # After re-search returns < 5 items, gate allows exit.
+        tracker.record_read("customer_relationship_manager.search_customers", "[]")
+        self.assertIsNone(tracker.check_completion_gate(monitor, fact_store))
 
 
 if __name__ == "__main__":

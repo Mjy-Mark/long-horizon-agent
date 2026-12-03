@@ -1,0 +1,53 @@
+{
+  "benchmark": "WorkBench-multi_domain-official-v2",
+  "batch_id": "20261202-official-210",
+  "model_id": "longagent-qwen",
+  "tool_selection": "domains_mapped",
+  "max_iterations": 15,
+  "temperature": 0.0,
+  "code_commit": "af32c356d0aff6d80f4216d01add6cbdc16bbf4e",
+  "recorded_at_utc": "2026-12-03T05:16:09.592853+00:00",
+  "methods": {
+    "improved_3": {
+      "result_file": "experiments/results/official_workbench_210_improved_3_20261202-official-210.json",
+      "predictions_csv": "runs/official-workbench-210/20261202-official-210/improved_3_predictions.csv",
+      "summary": {
+        "total_tasks": 210,
+        "num_correct": 32,
+        "official_accuracy_pct": 15.24,
+        "task_success_rate": 0.1524,
+        "num_incorrect": 178,
+        "errors_without_side_effects": 46,
+        "errors_without_side_effects_pct": 21.9,
+        "errors_with_side_effects": 132,
+        "errors_with_side_effects_pct": 62.86,
+        "num_framework_errors": 27,
+        "no_action_tasks": {
+          "correct": 2,
+          "total": 41,
+          "accuracy_pct": 4.88
+        },
+        "non_zero_action_tasks": {
+          "correct": 30,
+          "total": 169,
+          "accuracy_pct": 17.75
+        },
+        "two_or_more_action_tasks": {
+          "correct": 0,
+          "total": 46,
+          "accuracy_pct": 0.0
+        },
+        "avg_tool_calls": 5.838,
+        "avg_read_tool_calls": 3.843,
+        "avg_side_effect_tool_calls": 1.986,
+        "avg_admitted_side_effect_calls": 1.524,
+        "total_blocked_side_effect_calls": 97,
+        "total_reconciliation_calls": 2,
+        "avg_agent_steps": 6.776,
+        "total_parse_errors": 0,
+        "total_elapsed_seconds": 4103.31,
+        "wall_clock_seconds": 1894.62
+      }
+    }
+  }
+}

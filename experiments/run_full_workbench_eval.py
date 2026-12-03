@@ -382,7 +382,7 @@ def main() -> None:
         "--methods",
         nargs="+",
         default=["baseline"],
-        choices=["baseline", "improved_1", "improved_2_v2"],
+        choices=["baseline", "improved_1", "improved_2_v2", "improved_3"],
     )
     parser.add_argument("--model", default="longagent-qwen")
     parser.add_argument(

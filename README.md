@@ -20,6 +20,7 @@
 | **Improved 1** | **Planner-Guided ReAct + Task Memory + Progress/Execution Monitor**：先由无工具 Planner 输出结构化计划，再由 ReAct 收集事实后执行；Python 层执行只读前置检查、候选完整性/参数校验与 SHA-256 指纹去重，发生发送/写异常后保守阻断不重试 | 冻结提交 `9431a4b`（子集）、[workbench_full_agents.py](workbench_full_agents.py)（完整 27 工具） |
 | **Improved 2 v1** | 在 Improved 1 基础上引入 `StateReconciler` + `RecoveryManager` + `reconcile_send_state` / `reconcile_action_state` 工具与受控单次重试（仅在 `confirmed_absent` 且 `retry_authorized=true` 时允许至多一次重试；`confirmed_present` 禁止重试；`reconciliation_failed` 保持 `uncertain` 安全终止） | 冻结提交 `db12402`、[recovery_manager.py](recovery_manager.py) |
 | **Improved 2 v2（推荐）** | 在 Improved 2 v1 恢复机制保持不变的前提下，在系统 Prompt 中加入两条显式恢复终止规则（`confirmed_absent` 后直接执行一次受控重试不重复对账；`ok=true` / `confirmed_present` / `send_already_completed` 后立即结束不再调用写操作） | 冻结提交 `295f80f`、[workbench_react_planner_agent.py](workbench_react_planner_agent.py)、[workbench_full_agents.py](workbench_full_agents.py) |
+| **Improved 3（探索消融）** | 在 Improved 2 v2 上叠加动态子目标规划与状态追踪（`SubgoalStateTracker`）、实体验证事实账本（`VerifiedFactStore`，拦截未锚定邮箱/实体 ID 与未查日历的空闲预约）及条件感知完成度门控（Completion Gate） | [workbench_full_agents.py](workbench_full_agents.py) |
 
 ```text
 Structured Planner (no tools)
@@ -57,7 +58,7 @@ Guarded Side-Effect Execution (fingerprint reservation + pre-action state snapsh
 - [experiments/run_fault_injection_qwen.py](experiments/run_fault_injection_qwen.py) & [experiments/fault_injection.py](experiments/fault_injection.py)：子集故障注入器与 5 用例批量脚本。
 - [experiments/run_task_set.py](experiments/run_task_set.py) & [verify_workbench_subset.py](verify_workbench_subset.py)：历史无故障 3 任务集运行器与子集验证器。
 
-### 单元测试（94/94 通过）
+### 单元测试（97/97 通过）
 
 ```bash
 /home/mark/micromamba/envs/longagent/bin/python -m unittest discover \
@@ -66,7 +67,7 @@ Guarded Side-Effect Execution (fingerprint reservation + pre-action state snapsh
   -v
 ```
 
-当前共 **94 项单元测试**（耗时约 `0.16s`），覆盖 `TaskMemory`、`ExecutionMonitor`、`StateReconciler`、`RecoveryManager`、`ReactPlannerController`、子集故障注入与指标统计，以及 27 工具多领域 `GenericStateReconciler` / `GenericSideEffectMonitor` / `MultiToolFaultInjector`。
+当前共 **97 项单元测试**（耗时约 `0.16s`），覆盖 `TaskMemory`、`ExecutionMonitor`、`StateReconciler`、`RecoveryManager`、`ReactPlannerController`、子集故障注入与指标统计，以及 27 工具多领域 `GenericStateReconciler` / `GenericSideEffectMonitor` / `MultiToolFaultInjector` / `VerifiedFactStore` / `SubgoalStateTracker`。
 
 ---
 
@@ -74,25 +75,29 @@ Guarded Side-Effect Execution (fingerprint reservation + pre-action state snapsh
 
 使用官方 `WorkBench` `multi_domain_tasks_and_outcomes.csv`（`v2`，共 **210 条**任务，覆盖 `calendar`、`email`、`analytics`、`project_management`、`crm` 与 `company_directory` 全部 27 工具；标准任务输入，**不加入任何针对单任务的手工提示**）。统一配置：`longagent-qwen`（`Qwen3-4B Q4_K_M`）、`temperature=0`、`max_iterations=15`、`tool_selection=domains_mapped`（修复了上游 `domains` 模式中 `"crm"` 未映射到 `customer_relationship_manager` 的问题，确保三方法工具集完全一致）。
 
-三份预测 CSV 均通过官方原版脚本 `third_party/WorkBench-local-qwen/scripts/evals/calculate_metrics_for_single_file.py` 逐位交叉核验一致。
+四份预测 CSV 均通过官方原版脚本 `third_party/WorkBench-local-qwen/scripts/evals/calculate_metrics_for_single_file.py` 交叉核验。
 
-| 官方指标（210 条 `multi_domain`） | Baseline | Improved 1 | Improved 2 v2 |
-|---|---:|---:|---:|
-| **Official Accuracy (Task Success Rate)** | `14.29%` (`30/210`) | **`15.71%` (`33/210`)** | **`15.71%` (`33/210`)** |
-| **Errors WITH unwanted side effects** | `72.86%` (`153/210`) | `60.95%` (`128/210`) | **`58.57%` (`123/210`)** |
-| **Errors WITHOUT unwanted side effects** | `12.86%` (`27/210`) | `23.33%` (`49/210`) | `25.71%` (`54/210`) |
-| Non-zero action accuracy (`169` tasks) | `12.43%` (`21/169`) | **`14.79%` (`25/169`)** | **`14.79%` (`25/169`)** |
-| No-action accuracy (`41` tasks) | `21.95%` (`9/41`) | `19.51%` (`8/41`) | `19.51%` (`8/41`) |
-| Two-or-more action accuracy (`46` tasks) | `0.00%` (`0/46`) | `0.00%` (`0/46`) | `0.00%` (`0/46`) |
-| 平均总工具调用数 | `3.371` | `3.876` | `3.948` |
-| 平均读操作调用数 | `1.876` | `2.552` | `2.610` |
-| 平均放行写操作（副作用）调用数 | `1.495` | `1.314` | **`1.229`** |
-| 被 Monitor 拦截的写操作次数 | `0` | `2` | `6` |
+| 官方指标（210 条 `multi_domain`） | Baseline | Improved 1 | Improved 2 v2（推荐） | Improved 3（探索消融） |
+|---|---:|---:|---:|---:|
+| **Official Accuracy (Task Success Rate)** | `14.29%` (`30/210`) | `15.71%` (`33/210`) | **`15.71%` (`33/210`)** | `15.24%` (`32/210`) |
+| **Errors WITH unwanted side effects** | `72.86%` (`153/210`) | `60.95%` (`128/210`) | **`58.57%` (`123/210`)** | `62.38%` (`131/210` 官方)* |
+| **Errors WITHOUT unwanted side effects** | `12.86%` (`27/210`) | `23.33%` (`49/210`) | **`25.71%` (`54/210`)** | `22.38%` (`47/210` 官方)* |
+| **Wrong email, with side effects** | `32.86%` (`69/210`) | `24.76%` (`52/210`) | `24.29%` (`51/210`) | **`0.00%` (`0/210`)** |
+| Non-zero action accuracy (`169` tasks) | `12.43%` (`21/169`) | `14.79%` (`25/169`) | `14.79%` (`25/169`) | **`17.75%` (`30/169`)** |
+| No-action accuracy (`41` tasks) | **`21.95%` (`9/41`)** | `19.51%` (`8/41`) | `19.51%` (`8/41`) | `4.88%` (`2/41`) |
+| Two-or-more action accuracy (`46` tasks) | `0.00%` (`0/46`) | `0.00%` (`0/46`) | `0.00%` (`0/46`) | `0.00%` (`0/46`) |
+| 平均总工具调用数 | `3.371` | `3.876` | `3.948` | `5.838` |
+| 平均读操作 / 放行写操作调用数 | `1.876` / `1.495` | `2.552` / `1.314` | `2.610` / **`1.229`** | `3.843` / `1.524` |
+| 被 Monitor 拦截的写操作次数 | `0` | `2` | `6` | **`97`**（含 78 次未锚定邮箱） |
+
+> \* 注：内置脚本与官方原版脚本在 `improved_3` 上仅相差 1 条边界用例（`132/46` vs. `131/47`），总 Accuracy 逐位一致（`32/210 = 15.24%`）。
 
 ### 官方全集核心结论
-1. **显著降低错误任务的有害副作用**：有副作用错误率从 Baseline 的 `72.86%`（`153/210`）单调下降至 Improved 1 的 `60.95%`（`128/210`，`-11.91 pp`）和 Improved 2 v2 的 **`58.57%`（`123/210`，`-14.29 pp`，净减少 30 例）**，大量失败从“错误修改环境”转为“无副作用安全失败”（`12.86% → 23.33% → 25.71%`）。
-2. **总体准确率小幅提升且无恢复回归**：Official Accuracy 从 `14.29%` 提升至 `15.71%`（非零动作任务从 `12.43%` 提升至 `14.79%`），加入恢复工具与终止规则后未对无故障主流程造成准确率回退。
-3. **4B 本地模型的能力天花板**：在跨 5 领域的多跳推理、日期换算、空闲时段计算和多动作联动（`>=2` 动作 `0/46`）上，量化 4B 模型本身推理能力仍是绝对准确率的主要瓶颈；架构层改进的核心价值体现在更充分的先读后写（读调用 `1.876 → 2.610`）与更强的副作用收敛（放行写调用 `1.495 → 1.229`）。
+1. **Improved 2 v2 仍是综合最安全的推荐版本**：有副作用错误率从 Baseline 的 `72.86%`（`153/210`）单调下降至 Improved 1 的 `60.95%`（`128/210`）与 Improved 2 v2 的 **`58.57%`（`123/210`，`-14.29 pp`，净减少 30 例）**，同时 Official Accuracy 保持最高 **`15.71%`（`33/210`）**。
+2. **Improved 3 揭示了 4B 小模型上的显式子目标权衡**：
+   - **显著收益**：`Fact-Grounded Monitor` 拦截了 78 次未锚定邮箱、6 次未锚定实体 ID 与 10 次未查日历的空闲预约，使官方指标 `Wrong email, with side effects` 从 `32.86%` / `24.29%` **彻底归零（`0.00%`，`0/210`）**，并将非零动作任务准确率从 `12.43%` / `14.79%` 提升至 **`17.75%`（`30/169`，较 Baseline 相对提升 `+42.8%`）**。
+   - **明确代价**：每步注入 `[Subgoal Progress] pending=[write:...]` 对 4B 小模型产生了**行动偏置（action bias）**，导致 41 条条件不满足的 `no_action` 任务正确率从 `8/41` 跌至 `2/41`；同时当真实邮箱被查出后，原本因假邮箱被工具拒收的无副作用错误在日期算错时变成了真实写入，因此总体有副作用错误率回升至 `62.38%`。
+3. **4B 本地模型的能力天花板**：在 46 条需要 `>=2` 个动作的复杂跨领域任务上，四种方法在冻结 `Qwen3-4B` 上均为 `0/46`，客观反映了量化 4B 模型在相对日期换算、空闲时段区间计算与多跳条件推理上的原生上限。
 
 归档 Manifest：[experiments/manifests/official_workbench_210_all_methods_20261203.json](experiments/manifests/official_workbench_210_all_methods_20261203.json)
 
