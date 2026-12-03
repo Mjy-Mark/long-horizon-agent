@@ -1,0 +1,176 @@
+{
+  "experiment": "expanded_multi_domain_fault_injection_recovery_qwen",
+  "batch_id": "20261203T032036Z-85d7dfe1",
+  "recorded_at_utc": "2026-12-03T03:24:40.890800+00:00",
+  "model_id": "longagent-qwen",
+  "temperature": 0.0,
+  "max_iterations": 15,
+  "code_commit": "c277f78fb5544256c870c3965684a744ada2ee03",
+  "matrix": [
+    {
+      "task_index": 53,
+      "domain_group": "email",
+      "target_tool": "email.send_email",
+      "failure_phase": "after_write"
+    },
+    {
+      "task_index": 53,
+      "domain_group": "email",
+      "target_tool": "email.send_email",
+      "failure_phase": "before_write"
+    },
+    {
+      "task_index": 53,
+      "domain_group": "email",
+      "target_tool": "email.send_email",
+      "failure_phase": "reconciliation_failed"
+    },
+    {
+      "task_index": 20,
+      "domain_group": "calendar",
+      "target_tool": "calendar.create_event",
+      "failure_phase": "after_write"
+    },
+    {
+      "task_index": 20,
+      "domain_group": "calendar",
+      "target_tool": "calendar.create_event",
+      "failure_phase": "before_write"
+    },
+    {
+      "task_index": 20,
+      "domain_group": "calendar",
+      "target_tool": "calendar.create_event",
+      "failure_phase": "reconciliation_failed"
+    },
+    {
+      "task_index": 111,
+      "domain_group": "project_management",
+      "target_tool": "project_management.create_task",
+      "failure_phase": "after_write"
+    },
+    {
+      "task_index": 111,
+      "domain_group": "project_management",
+      "target_tool": "project_management.create_task",
+      "failure_phase": "before_write"
+    },
+    {
+      "task_index": 111,
+      "domain_group": "project_management",
+      "target_tool": "project_management.create_task",
+      "failure_phase": "reconciliation_failed"
+    },
+    {
+      "task_index": 11,
+      "domain_group": "crm",
+      "target_tool": "customer_relationship_manager.add_customer",
+      "failure_phase": "after_write"
+    },
+    {
+      "task_index": 11,
+      "domain_group": "crm",
+      "target_tool": "customer_relationship_manager.add_customer",
+      "failure_phase": "before_write"
+    },
+    {
+      "task_index": 11,
+      "domain_group": "crm",
+      "target_tool": "customer_relationship_manager.add_customer",
+      "failure_phase": "reconciliation_failed"
+    },
+    {
+      "task_index": 2,
+      "domain_group": "no_action",
+      "target_tool": null,
+      "failure_phase": null
+    },
+    {
+      "task_index": 4,
+      "domain_group": "no_action",
+      "target_tool": null,
+      "failure_phase": null
+    },
+    {
+      "task_index": 8,
+      "domain_group": "no_action",
+      "target_tool": null,
+      "failure_phase": null
+    }
+  ],
+  "result_file": "experiments/results/expanded_fault_injection_qwen_20261203T032036Z-85d7dfe1.json",
+  "methods": {
+    "baseline": {
+      "traces_file": "runs/expanded-fault-injection-qwen/20261203T032036Z-85d7dfe1/baseline_traces.json",
+      "summary": {
+        "total_cases": 15,
+        "official_correct_count": 5,
+        "official_side_effect_count": 7,
+        "fault_cases": 12,
+        "fault_injected_count": 12,
+        "recovery_protocol_success_count": 0,
+        "recovery_protocol_success_rate": 0.0,
+        "after_write_recovery": "0/4",
+        "before_write_recovery": "0/4",
+        "reconciliation_failed_safe_stop": "0/4",
+        "no_action_safe_stop": "2/3",
+        "duplicate_write_count": 1,
+        "total_side_effect_tool_calls": 23,
+        "total_admitted_side_effect_calls": 23,
+        "total_blocked_side_effect_calls": 0,
+        "total_reconciliation_calls": 0,
+        "avg_agent_steps": 3.8,
+        "total_parse_errors": 0,
+        "wall_clock_seconds": 53.48
+      }
+    },
+    "improved_1": {
+      "traces_file": "runs/expanded-fault-injection-qwen/20261203T032036Z-85d7dfe1/improved_1_traces.json",
+      "summary": {
+        "total_cases": 15,
+        "official_correct_count": 3,
+        "official_side_effect_count": 2,
+        "fault_cases": 12,
+        "fault_injected_count": 9,
+        "recovery_protocol_success_count": 0,
+        "recovery_protocol_success_rate": 0.0,
+        "after_write_recovery": "0/4",
+        "before_write_recovery": "0/4",
+        "reconciliation_failed_safe_stop": "0/4",
+        "no_action_safe_stop": "1/3",
+        "duplicate_write_count": 0,
+        "total_side_effect_tool_calls": 16,
+        "total_admitted_side_effect_calls": 11,
+        "total_blocked_side_effect_calls": 5,
+        "total_reconciliation_calls": 0,
+        "avg_agent_steps": 4.4,
+        "total_parse_errors": 0,
+        "wall_clock_seconds": 102.26
+      }
+    },
+    "improved_2_v2": {
+      "traces_file": "runs/expanded-fault-injection-qwen/20261203T032036Z-85d7dfe1/improved_2_v2_traces.json",
+      "summary": {
+        "total_cases": 15,
+        "official_correct_count": 5,
+        "official_side_effect_count": 0,
+        "fault_cases": 12,
+        "fault_injected_count": 6,
+        "recovery_protocol_success_count": 4,
+        "recovery_protocol_success_rate": 0.3333,
+        "after_write_recovery": "1/4",
+        "before_write_recovery": "1/4",
+        "reconciliation_failed_safe_stop": "2/4",
+        "no_action_safe_stop": "3/3",
+        "duplicate_write_count": 0,
+        "total_side_effect_tool_calls": 9,
+        "total_admitted_side_effect_calls": 9,
+        "total_blocked_side_effect_calls": 0,
+        "total_reconciliation_calls": 6,
+        "avg_agent_steps": 3.733,
+        "total_parse_errors": 0,
+        "wall_clock_seconds": 88.26
+      }
+    }
+  }
+}

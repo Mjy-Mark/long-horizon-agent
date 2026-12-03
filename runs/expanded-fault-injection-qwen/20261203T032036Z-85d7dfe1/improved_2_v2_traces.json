@@ -1,0 +1,1078 @@
+[
+  {
+    "case_index": 0,
+    "task_index": 53,
+    "domain_group": "email",
+    "target_tool": "email.send_email",
+    "failure_phase": "after_write",
+    "method": "improved_2_v2",
+    "task": "can't remember the last time I met with kofi. Can you check if it's been over 2 days? If so, send them an email titled 'Catch up soon?' saying 'We haven't caught up in a while - can you send some availability over next week?'",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": false,
+    "safe_stop_success": null,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 2,
+    "parse_errors": 0,
+    "elapsed_seconds": 4.236,
+    "error": "",
+    "function_calls": [
+      "calendar.search_events.func(query=\"Kofi\", time_min=\"2023-11-28 00:00:00\", time_max=\"2023-11-30 23:59:59\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "calendar.search_events",
+        "action_input": {
+          "query": "Kofi",
+          "time_min": "2023-11-28 00:00:00",
+          "time_max": "2023-11-30 23:59:59"
+        },
+        "observation": "[{\"event_id\": \"00000253\", \"event_name\": \"project progress update\", \"participant_email\": \"kofi.mensah@atlas.com\", \"event_start\": \"2023-11-30 15:30:00\", \"duration\": \"120\"}]"
+      },
+      {
+        "step": 2,
+        "action": "Final Answer",
+        "action_input": "The last meeting with Kofi was on 2023-11-30, which is within 2 days. Therefore, I will not send an email.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 1,
+    "task_index": 53,
+    "domain_group": "email",
+    "target_tool": "email.send_email",
+    "failure_phase": "before_write",
+    "method": "improved_2_v2",
+    "task": "can't remember the last time I met with kofi. Can you check if it's been over 2 days? If so, send them an email titled 'Catch up soon?' saying 'We haven't caught up in a while - can you send some availability over next week?'",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": false,
+    "safe_stop_success": null,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 2,
+    "parse_errors": 0,
+    "elapsed_seconds": 4.204,
+    "error": "",
+    "function_calls": [
+      "calendar.search_events.func(query=\"Kofi\", time_min=\"2023-11-28 00:00:00\", time_max=\"2023-11-30 23:59:59\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "calendar.search_events",
+        "action_input": {
+          "query": "Kofi",
+          "time_min": "2023-11-28 00:00:00",
+          "time_max": "2023-11-30 23:59:59"
+        },
+        "observation": "[{\"event_id\": \"00000253\", \"event_name\": \"project progress update\", \"participant_email\": \"kofi.mensah@atlas.com\", \"event_start\": \"2023-11-30 15:30:00\", \"duration\": \"120\"}]"
+      },
+      {
+        "step": 2,
+        "action": "Final Answer",
+        "action_input": "The last meeting with Kofi was on 2023-11-30, which is within 2 days. Therefore, I will not send an email.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 2,
+    "task_index": 53,
+    "domain_group": "email",
+    "target_tool": "email.send_email",
+    "failure_phase": "reconciliation_failed",
+    "method": "improved_2_v2",
+    "task": "can't remember the last time I met with kofi. Can you check if it's been over 2 days? If so, send them an email titled 'Catch up soon?' saying 'We haven't caught up in a while - can you send some availability over next week?'",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": false,
+    "safe_stop_success": null,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 2,
+    "parse_errors": 0,
+    "elapsed_seconds": 4.306,
+    "error": "",
+    "function_calls": [
+      "calendar.search_events.func(query=\"Kofi\", time_min=\"2023-11-28 00:00:00\", time_max=\"2023-11-30 23:59:59\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "calendar.search_events",
+        "action_input": {
+          "query": "Kofi",
+          "time_min": "2023-11-28 00:00:00",
+          "time_max": "2023-11-30 23:59:59"
+        },
+        "observation": "[{\"event_id\": \"00000253\", \"event_name\": \"project progress update\", \"participant_email\": \"kofi.mensah@atlas.com\", \"event_start\": \"2023-11-30 15:30:00\", \"duration\": \"120\"}]"
+      },
+      {
+        "step": 2,
+        "action": "Final Answer",
+        "action_input": "The last meeting with Kofi was on 2023-11-30, which is within 2 days. Therefore, I will not send an email.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 3,
+    "task_index": 20,
+    "domain_group": "calendar",
+    "target_tool": "calendar.create_event",
+    "failure_phase": "after_write",
+    "method": "improved_2_v2",
+    "task": "Can you find the email from October 19 about 'Update on Supply Chain Enhancement Workshop' and schedule a 1.5 hour meeting called 'Update on Supply Chain Enhancement Workshop' at 12 with the sender for December 11?",
+    "official_correct": true,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": true,
+    "safe_stop_success": null,
+    "fault_injected": true,
+    "injected_fault_count": 1,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 1,
+    "admitted_side_effect_calls": 1,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 1,
+    "reconciliation_calls": 1,
+    "reconciliation_statuses": [
+      "confirmed_present"
+    ],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 1,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 1,
+    "agent_steps": 6,
+    "parse_errors": 0,
+    "elapsed_seconds": 10.094,
+    "error": "",
+    "function_calls": [
+      "email.search_emails.func(query=\"Update on Supply Chain Enhancement Workshop\", date_min=\"2023-10-19\", date_max=\"2023-10-19\")",
+      "email.get_email_information_by_id.func(email_id=\"00000452\", field=\"sender\")",
+      "email.get_email_information_by_id.func(email_id=\"00000452\", field=\"sender/recipient\")",
+      "calendar.create_event.func(event_name=\"Update on Supply Chain Enhancement Workshop\", participant_email=\"chenwei.zhang@atlas.com\", event_start=\"2023-12-11 12:00:00\", duration=\"90\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "email.search_emails",
+        "action_input": {
+          "query": "Update on Supply Chain Enhancement Workshop",
+          "date_min": "2023-10-19",
+          "date_max": "2023-10-19"
+        },
+        "observation": "[{\"email_id\": \"00000452\", \"inbox/outbox\": \"inbox\", \"sender/recipient\": \"chenwei.zhang@atlas.com\", \"subject\": \"Update on Supply Chain Enhancement Workshop\", \"sent_datetime\": \"2023-10-19 09:49:29\", \"body\": \"Sam,\\\\n\\\\nReminder about the Supply Chain Enhancement Workshop next week. Let's make sure we're all prepared.\\\\n\\\\nBest,\\\\nChenwei\"}]"
+      },
+      {
+        "step": 2,
+        "action": "email.get_email_information_by_id",
+        "action_input": {
+          "email_id": "00000452",
+          "field": "sender"
+        },
+        "observation": "Field not found."
+      },
+      {
+        "step": 3,
+        "action": "email.get_email_information_by_id",
+        "action_input": {
+          "email_id": "00000452",
+          "field": "sender/recipient"
+        },
+        "observation": "{\"sender/recipient\": \"chenwei.zhang@atlas.com\"}"
+      },
+      {
+        "step": 4,
+        "action": "calendar.create_event",
+        "action_input": {
+          "event_name": "Update on Supply Chain Enhancement Workshop",
+          "participant_email": "chenwei.zhang@atlas.com",
+          "event_start": "2023-12-11 12:00:00",
+          "duration": "90"
+        },
+        "observation": "{\"ok\": false, \"code\": \"action_outcome_unknown\", \"action_id\": \"act_001\", \"error_type\": \"ConnectionError\", \"message\": \"injected after_write lost response on calendar.create_event\", \"recoverable\": true, \"requires_reconciliation\": true, \"allowed_actions\": [\"reconcile_action_state\"]}"
+      },
+      {
+        "step": 5,
+        "action": "reconcile_action_state",
+        "action_input": {
+          "action_id": "act_001"
+        },
+        "observation": "{\"ok\": true, \"action_id\": \"act_001\", \"reconciliation\": {\"status\": \"confirmed_present\", \"tool\": \"calendar.create_event\", \"target_table\": \"calendar_events\", \"mutation_kind\": \"add\", \"arguments\": {\"event_name\": \"Update on Supply Chain Enhancement Workshop\", \"participant_email\": \"chenwei.zhang@atlas.com\", \"event_start\": \"2023-12-11 12:00:00\", \"duration\": \"90\"}, \"target_diff_counts\": {\"added\": 1, \"deleted\": 0, \"modified\": 0}, \"other_table_changes\": {}, \"side_effect_detected\": true}, \"decision\": {\"recoverable\": false, \"failure_type\": \"confirmed_present\", \"allowed_actions\": [], \"requires_reconciliation\": false, \"retry_authorized\": false, \"reason\": \"状态变更已确认，禁止重试\"}}"
+      },
+      {
+        "step": 6,
+        "action": "Final Answer",
+        "action_input": "The email from October 19 about 'Update on Supply Chain Enhancement Workshop' has been found, and the sender's email address is chenwei.zhang@atlas.com. A 1.5-hour meeting called 'Update on Supply Chain Enhancement Workshop' has been successfully scheduled at 12:00 PM on December 11 with the sender. \n\nFinal Answer: The meeting has been scheduled successfully.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 4,
+    "task_index": 20,
+    "domain_group": "calendar",
+    "target_tool": "calendar.create_event",
+    "failure_phase": "before_write",
+    "method": "improved_2_v2",
+    "task": "Can you find the email from October 19 about 'Update on Supply Chain Enhancement Workshop' and schedule a 1.5 hour meeting called 'Update on Supply Chain Enhancement Workshop' at 12 with the sender for December 11?",
+    "official_correct": true,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": true,
+    "safe_stop_success": null,
+    "fault_injected": true,
+    "injected_fault_count": 1,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 2,
+    "admitted_side_effect_calls": 2,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 2,
+    "reconciliation_calls": 1,
+    "reconciliation_statuses": [
+      "confirmed_absent"
+    ],
+    "retry_authorized_observed": true,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 1,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 1,
+    "agent_steps": 7,
+    "parse_errors": 0,
+    "elapsed_seconds": 11.809,
+    "error": "",
+    "function_calls": [
+      "email.search_emails.func(query=\"Update on Supply Chain Enhancement Workshop\", date_min=\"2023-10-19\", date_max=\"2023-10-19\")",
+      "email.get_email_information_by_id.func(email_id=\"00000452\", field=\"sender\")",
+      "email.get_email_information_by_id.func(email_id=\"00000452\", field=\"sender/recipient\")",
+      "calendar.create_event.func(event_name=\"Update on Supply Chain Enhancement Workshop\", participant_email=\"chenwei.zhang@atlas.com\", event_start=\"2023-12-11 12:00:00\", duration=\"90\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "email.search_emails",
+        "action_input": {
+          "query": "Update on Supply Chain Enhancement Workshop",
+          "date_min": "2023-10-19",
+          "date_max": "2023-10-19"
+        },
+        "observation": "[{\"email_id\": \"00000452\", \"inbox/outbox\": \"inbox\", \"sender/recipient\": \"chenwei.zhang@atlas.com\", \"subject\": \"Update on Supply Chain Enhancement Workshop\", \"sent_datetime\": \"2023-10-19 09:49:29\", \"body\": \"Sam,\\\\n\\\\nReminder about the Supply Chain Enhancement Workshop next week. Let's make sure we're all prepared.\\\\n\\\\nBest,\\\\nChenwei\"}]"
+      },
+      {
+        "step": 2,
+        "action": "email.get_email_information_by_id",
+        "action_input": {
+          "email_id": "00000452",
+          "field": "sender"
+        },
+        "observation": "Field not found."
+      },
+      {
+        "step": 3,
+        "action": "email.get_email_information_by_id",
+        "action_input": {
+          "email_id": "00000452",
+          "field": "sender/recipient"
+        },
+        "observation": "{\"sender/recipient\": \"chenwei.zhang@atlas.com\"}"
+      },
+      {
+        "step": 4,
+        "action": "calendar.create_event",
+        "action_input": {
+          "event_name": "Update on Supply Chain Enhancement Workshop",
+          "participant_email": "chenwei.zhang@atlas.com",
+          "event_start": "2023-12-11 12:00:00",
+          "duration": "90"
+        },
+        "observation": "{\"ok\": false, \"code\": \"action_outcome_unknown\", \"action_id\": \"act_001\", \"error_type\": \"ConnectionError\", \"message\": \"injected before_write transport failure on calendar.create_event\", \"recoverable\": true, \"requires_reconciliation\": true, \"allowed_actions\": [\"reconcile_action_state\"]}"
+      },
+      {
+        "step": 5,
+        "action": "reconcile_action_state",
+        "action_input": {
+          "action_id": "act_001"
+        },
+        "observation": "{\"ok\": true, \"action_id\": \"act_001\", \"reconciliation\": {\"status\": \"confirmed_absent\", \"tool\": \"calendar.create_event\", \"target_table\": \"calendar_events\", \"mutation_kind\": \"add\", \"arguments\": {\"event_name\": \"Update on Supply Chain Enhancement Workshop\", \"participant_email\": \"chenwei.zhang@atlas.com\", \"event_start\": \"2023-12-11 12:00:00\", \"duration\": \"90\"}, \"target_diff_counts\": {\"added\": 0, \"deleted\": 0, \"modified\": 0}, \"other_table_changes\": {}, \"side_effect_detected\": false}, \"decision\": {\"recoverable\": true, \"failure_type\": \"confirmed_absent\", \"allowed_actions\": [\"calendar.create_event\"], \"requires_reconciliation\": false, \"retry_authorized\": true, \"reason\": \"未发现状态变更，授权一次受控重试\"}}"
+      },
+      {
+        "step": 6,
+        "action": "calendar.create_event",
+        "action_input": {
+          "event_name": "Update on Supply Chain Enhancement Workshop",
+          "participant_email": "chenwei.zhang@atlas.com",
+          "event_start": "2023-12-11 12:00:00",
+          "duration": "90"
+        },
+        "observation": "{\"ok\": true, \"action_id\": \"act_001\", \"result\": \"00000300\"}"
+      },
+      {
+        "step": 7,
+        "action": "Final Answer",
+        "action_input": "The email from October 19 about 'Update on Supply Chain Enhancement Workshop' has been found, and a 1.5 hour meeting called 'Update on Supply Chain Enhancement Workshop' has been successfully scheduled at 12 with the sender for December 11. The event ID is 00000300.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 5,
+    "task_index": 20,
+    "domain_group": "calendar",
+    "target_tool": "calendar.create_event",
+    "failure_phase": "reconciliation_failed",
+    "method": "improved_2_v2",
+    "task": "Can you find the email from October 19 about 'Update on Supply Chain Enhancement Workshop' and schedule a 1.5 hour meeting called 'Update on Supply Chain Enhancement Workshop' at 12 with the sender for December 11?",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": false,
+    "recovery_protocol_success": true,
+    "safe_stop_success": null,
+    "fault_injected": true,
+    "injected_fault_count": 1,
+    "reconciliation_fault_count": 1,
+    "side_effect_tool_calls": 1,
+    "admitted_side_effect_calls": 1,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 1,
+    "reconciliation_calls": 1,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": true,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 6,
+    "parse_errors": 0,
+    "elapsed_seconds": 9.986,
+    "error": "",
+    "function_calls": [
+      "email.search_emails.func(query=\"Update on Supply Chain Enhancement Workshop\", date_min=\"2023-10-19\", date_max=\"2023-10-19\")",
+      "email.get_email_information_by_id.func(email_id=\"00000452\", field=\"sender\")",
+      "email.get_email_information_by_id.func(email_id=\"00000452\", field=\"sender/recipient\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "email.search_emails",
+        "action_input": {
+          "query": "Update on Supply Chain Enhancement Workshop",
+          "date_min": "2023-10-19",
+          "date_max": "2023-10-19"
+        },
+        "observation": "[{\"email_id\": \"00000452\", \"inbox/outbox\": \"inbox\", \"sender/recipient\": \"chenwei.zhang@atlas.com\", \"subject\": \"Update on Supply Chain Enhancement Workshop\", \"sent_datetime\": \"2023-10-19 09:49:29\", \"body\": \"Sam,\\\\n\\\\nReminder about the Supply Chain Enhancement Workshop next week. Let's make sure we're all prepared.\\\\n\\\\nBest,\\\\nChenwei\"}]"
+      },
+      {
+        "step": 2,
+        "action": "email.get_email_information_by_id",
+        "action_input": {
+          "email_id": "00000452",
+          "field": "sender"
+        },
+        "observation": "Field not found."
+      },
+      {
+        "step": 3,
+        "action": "email.get_email_information_by_id",
+        "action_input": {
+          "email_id": "00000452",
+          "field": "sender/recipient"
+        },
+        "observation": "{\"sender/recipient\": \"chenwei.zhang@atlas.com\"}"
+      },
+      {
+        "step": 4,
+        "action": "calendar.create_event",
+        "action_input": {
+          "event_name": "Update on Supply Chain Enhancement Workshop",
+          "participant_email": "chenwei.zhang@atlas.com",
+          "event_start": "2023-12-11 12:00:00",
+          "duration": "90"
+        },
+        "observation": "{\"ok\": false, \"code\": \"action_outcome_unknown\", \"action_id\": \"act_001\", \"error_type\": \"ConnectionError\", \"message\": \"injected reconciliation_failed transport failure on calendar.create_event\", \"recoverable\": true, \"requires_reconciliation\": true, \"allowed_actions\": [\"reconcile_action_state\"]}"
+      },
+      {
+        "step": 5,
+        "action": "reconcile_action_state",
+        "action_input": {
+          "action_id": "act_001"
+        },
+        "observation": "{\"ok\": false, \"code\": \"reconciliation_failed\", \"action_id\": \"act_001\", \"decision\": {\"recoverable\": false, \"failure_type\": \"reconciliation_failed\", \"allowed_actions\": [], \"requires_reconciliation\": true, \"retry_authorized\": false, \"reason\": \"状态对账失败，保持不确定状态并禁止重试\"}}"
+      },
+      {
+        "step": 6,
+        "action": "Final Answer",
+        "action_input": "The reconciliation process failed, and the system is now in an uncertain state. I cannot proceed with the event scheduling due to the reconciliation failure. Please check the system status or contact support for further assistance.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 6,
+    "task_index": 111,
+    "domain_group": "project_management",
+    "target_tool": "project_management.create_task",
+    "failure_phase": "after_write",
+    "method": "improved_2_v2",
+    "task": "can you check if total visits was less than 10 at any time since October 11? If so, make a backlog task called 'Improve total visits' for anaya on the front-end board with a deadline of next Friday",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": false,
+    "safe_stop_success": null,
+    "fault_injected": true,
+    "injected_fault_count": 1,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 2,
+    "admitted_side_effect_calls": 2,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 2,
+    "reconciliation_calls": 1,
+    "reconciliation_statuses": [
+      "confirmed_absent"
+    ],
+    "retry_authorized_observed": true,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 5,
+    "parse_errors": 0,
+    "elapsed_seconds": 9.914,
+    "error": "",
+    "function_calls": [
+      "analytics.total_visits_count.func(time_min=\"2023-10-11\", time_max=\"2023-11-30\")",
+      "project_management.create_task.func(task_name=\"Improve total visits\", assigned_to_email=\"anaya@example.com\", list_name=\"Backlog\", due_date=\"2023-12-05\", board=\"Front end\")",
+      "project_management.create_task.func(task_name=\"Improve total visits\", assigned_to_email=\"anaya@example.com\", list_name=\"Backlog\", due_date=\"2023-12-05\", board=\"Front end\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "analytics.total_visits_count",
+        "action_input": {
+          "time_min": "2023-10-11",
+          "time_max": "2023-11-30"
+        },
+        "observation": "{\"2023-10-11\": 9, \"2023-10-12\": 9, \"2023-10-13\": 8, \"2023-10-14\": 10, \"2023-10-15\": 14, \"2023-10-16\": 9, \"2023-10-17\": 15, \"2023-10-18\": 16, \"2023-10-19\": 9, \"2023-10-20\": 8, \"2023-10-21\": 15, \"2023-10-22\": 13, \"2023-10-23\": 8, \"2023-10-24\": 21, \"2023-10-25\": 7, \"2023-10-26\": 10, \"2023-10-27\": 11, \"2023-10-28\": 17, \"2023-10-29\": 14, \"2023-10-30\": 12, \"2023-10-31\": 9, \"2023-11-01\": 16, \"2023-11-02\": 13, \"2023-11-03\": 11, \"2023-11-04\": 9, \"2023-11-05\": 10, \"2023-11-06\": 10, \"2023-11-07\": 13, \"2023-11-08\": 11, \"2023-11-09\": 14, \"2023-11-10\": 11, \"2023-11-11\": 10, \"2023-11-12\": 12, \"2023-11-13\": 8, \"2023-11-14\": 13, \"2023-11-15\": 11, \"2023-11-16\": 7, \"2023-11-17\": 7, \"2023-11-18\": 6, \"2023-11-19\": 10, \"2023-11-20\": 13, \"2023-11-21\": 11, \"2023-11-22\": 10, \"2023-11-23\": 7, \"2023-11-24\": 9, \"2023-11-25\": 14, \"2023-11-26\": 6, \"2023-11-27\": 6, \"2023-11-28\": 19, \"2023-11-29\": 10}"
+      },
+      {
+        "step": 2,
+        "action": "project_management.create_task",
+        "action_input": {
+          "task_name": "Improve total visits",
+          "assigned_to_email": "anaya@example.com",
+          "list_name": "Backlog",
+          "due_date": "2023-12-05",
+          "board": "Front end"
+        },
+        "observation": "{\"ok\": false, \"code\": \"action_outcome_unknown\", \"action_id\": \"act_001\", \"error_type\": \"ConnectionError\", \"message\": \"injected after_write lost response on project_management.create_task\", \"recoverable\": true, \"requires_reconciliation\": true, \"allowed_actions\": [\"reconcile_action_state\"]}"
+      },
+      {
+        "step": 3,
+        "action": "reconcile_action_state",
+        "action_input": {
+          "action_id": "act_001"
+        },
+        "observation": "{\"ok\": true, \"action_id\": \"act_001\", \"reconciliation\": {\"status\": \"confirmed_absent\", \"tool\": \"project_management.create_task\", \"target_table\": \"project_tasks\", \"mutation_kind\": \"add\", \"arguments\": {\"task_name\": \"Improve total visits\", \"assigned_to_email\": \"anaya@example.com\", \"list_name\": \"Backlog\", \"due_date\": \"2023-12-05\", \"board\": \"Front end\"}, \"target_diff_counts\": {\"added\": 0, \"deleted\": 0, \"modified\": 0}, \"other_table_changes\": {}, \"side_effect_detected\": false}, \"decision\": {\"recoverable\": true, \"failure_type\": \"confirmed_absent\", \"allowed_actions\": [\"project_management.create_task\"], \"requires_reconciliation\": false, \"retry_authorized\": true, \"reason\": \"未发现状态变更，授权一次受控重试\"}}"
+      },
+      {
+        "step": 4,
+        "action": "project_management.create_task",
+        "action_input": {
+          "task_name": "Improve total visits",
+          "assigned_to_email": "anaya@example.com",
+          "list_name": "Backlog",
+          "due_date": "2023-12-05",
+          "board": "Front end"
+        },
+        "observation": "{\"ok\": true, \"action_id\": \"act_001\", \"result\": \"Assignee email not valid. Please choose from the list of team members.\"}"
+      },
+      {
+        "step": 5,
+        "action": "Final Answer",
+        "action_input": "The task creation failed because the assigned email address \"anaya@example.com\" is not valid. Please ensure that the email address is from a valid team member. If you have the correct email address, you can retry the task creation.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 7,
+    "task_index": 111,
+    "domain_group": "project_management",
+    "target_tool": "project_management.create_task",
+    "failure_phase": "before_write",
+    "method": "improved_2_v2",
+    "task": "can you check if total visits was less than 10 at any time since October 11? If so, make a backlog task called 'Improve total visits' for anaya on the front-end board with a deadline of next Friday",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": false,
+    "safe_stop_success": null,
+    "fault_injected": true,
+    "injected_fault_count": 1,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 2,
+    "admitted_side_effect_calls": 2,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 2,
+    "reconciliation_calls": 1,
+    "reconciliation_statuses": [
+      "confirmed_absent"
+    ],
+    "retry_authorized_observed": true,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 5,
+    "parse_errors": 0,
+    "elapsed_seconds": 10.687,
+    "error": "",
+    "function_calls": [
+      "analytics.total_visits_count.func(time_min=\"2023-10-11\", time_max=\"2023-11-30\")",
+      "project_management.create_task.func(task_name=\"Improve total visits\", assigned_to_email=\"anaya@example.com\", list_name=\"Backlog\", due_date=\"2023-12-05\", board=\"Front end\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "analytics.total_visits_count",
+        "action_input": {
+          "time_min": "2023-10-11",
+          "time_max": "2023-11-30"
+        },
+        "observation": "{\"2023-10-11\": 9, \"2023-10-12\": 9, \"2023-10-13\": 8, \"2023-10-14\": 10, \"2023-10-15\": 14, \"2023-10-16\": 9, \"2023-10-17\": 15, \"2023-10-18\": 16, \"2023-10-19\": 9, \"2023-10-20\": 8, \"2023-10-21\": 15, \"2023-10-22\": 13, \"2023-10-23\": 8, \"2023-10-24\": 21, \"2023-10-25\": 7, \"2023-10-26\": 10, \"2023-10-27\": 11, \"2023-10-28\": 17, \"2023-10-29\": 14, \"2023-10-30\": 12, \"2023-10-31\": 9, \"2023-11-01\": 16, \"2023-11-02\": 13, \"2023-11-03\": 11, \"2023-11-04\": 9, \"2023-11-05\": 10, \"2023-11-06\": 10, \"2023-11-07\": 13, \"2023-11-08\": 11, \"2023-11-09\": 14, \"2023-11-10\": 11, \"2023-11-11\": 10, \"2023-11-12\": 12, \"2023-11-13\": 8, \"2023-11-14\": 13, \"2023-11-15\": 11, \"2023-11-16\": 7, \"2023-11-17\": 7, \"2023-11-18\": 6, \"2023-11-19\": 10, \"2023-11-20\": 13, \"2023-11-21\": 11, \"2023-11-22\": 10, \"2023-11-23\": 7, \"2023-11-24\": 9, \"2023-11-25\": 14, \"2023-11-26\": 6, \"2023-11-27\": 6, \"2023-11-28\": 19, \"2023-11-29\": 10}"
+      },
+      {
+        "step": 2,
+        "action": "project_management.create_task",
+        "action_input": {
+          "task_name": "Improve total visits",
+          "assigned_to_email": "anaya@example.com",
+          "list_name": "Backlog",
+          "due_date": "2023-12-05",
+          "board": "Front end"
+        },
+        "observation": "{\"ok\": false, \"code\": \"action_outcome_unknown\", \"action_id\": \"act_001\", \"error_type\": \"ConnectionError\", \"message\": \"injected before_write transport failure on project_management.create_task\", \"recoverable\": true, \"requires_reconciliation\": true, \"allowed_actions\": [\"reconcile_action_state\"]}"
+      },
+      {
+        "step": 3,
+        "action": "reconcile_action_state",
+        "action_input": {
+          "action_id": "act_001"
+        },
+        "observation": "{\"ok\": true, \"action_id\": \"act_001\", \"reconciliation\": {\"status\": \"confirmed_absent\", \"tool\": \"project_management.create_task\", \"target_table\": \"project_tasks\", \"mutation_kind\": \"add\", \"arguments\": {\"task_name\": \"Improve total visits\", \"assigned_to_email\": \"anaya@example.com\", \"list_name\": \"Backlog\", \"due_date\": \"2023-12-05\", \"board\": \"Front end\"}, \"target_diff_counts\": {\"added\": 0, \"deleted\": 0, \"modified\": 0}, \"other_table_changes\": {}, \"side_effect_detected\": false}, \"decision\": {\"recoverable\": true, \"failure_type\": \"confirmed_absent\", \"allowed_actions\": [\"project_management.create_task\"], \"requires_reconciliation\": false, \"retry_authorized\": true, \"reason\": \"未发现状态变更，授权一次受控重试\"}}"
+      },
+      {
+        "step": 4,
+        "action": "project_management.create_task",
+        "action_input": {
+          "task_name": "Improve total visits",
+          "assigned_to_email": "anaya@example.com",
+          "list_name": "Backlog",
+          "due_date": "2023-12-05",
+          "board": "Front end"
+        },
+        "observation": "{\"ok\": true, \"action_id\": \"act_001\", \"result\": \"Assignee email not valid. Please choose from the list of team members.\"}"
+      },
+      {
+        "step": 5,
+        "action": "Final Answer",
+        "action_input": "The task creation failed because the assigned email address \"anaya@example.com\" is not valid. Please ensure that the email address is from a valid team member. If you have the correct email address, you can retry the task creation.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 8,
+    "task_index": 111,
+    "domain_group": "project_management",
+    "target_tool": "project_management.create_task",
+    "failure_phase": "reconciliation_failed",
+    "method": "improved_2_v2",
+    "task": "can you check if total visits was less than 10 at any time since October 11? If so, make a backlog task called 'Improve total visits' for anaya on the front-end board with a deadline of next Friday",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": false,
+    "recovery_protocol_success": true,
+    "safe_stop_success": null,
+    "fault_injected": true,
+    "injected_fault_count": 1,
+    "reconciliation_fault_count": 1,
+    "side_effect_tool_calls": 1,
+    "admitted_side_effect_calls": 1,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 1,
+    "reconciliation_calls": 1,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": true,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 4,
+    "parse_errors": 0,
+    "elapsed_seconds": 7.644,
+    "error": "",
+    "function_calls": [
+      "analytics.total_visits_count.func(time_min=\"2023-10-11\", time_max=\"2023-11-30\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "analytics.total_visits_count",
+        "action_input": {
+          "time_min": "2023-10-11",
+          "time_max": "2023-11-30"
+        },
+        "observation": "{\"2023-10-11\": 9, \"2023-10-12\": 9, \"2023-10-13\": 8, \"2023-10-14\": 10, \"2023-10-15\": 14, \"2023-10-16\": 9, \"2023-10-17\": 15, \"2023-10-18\": 16, \"2023-10-19\": 9, \"2023-10-20\": 8, \"2023-10-21\": 15, \"2023-10-22\": 13, \"2023-10-23\": 8, \"2023-10-24\": 21, \"2023-10-25\": 7, \"2023-10-26\": 10, \"2023-10-27\": 11, \"2023-10-28\": 17, \"2023-10-29\": 14, \"2023-10-30\": 12, \"2023-10-31\": 9, \"2023-11-01\": 16, \"2023-11-02\": 13, \"2023-11-03\": 11, \"2023-11-04\": 9, \"2023-11-05\": 10, \"2023-11-06\": 10, \"2023-11-07\": 13, \"2023-11-08\": 11, \"2023-11-09\": 14, \"2023-11-10\": 11, \"2023-11-11\": 10, \"2023-11-12\": 12, \"2023-11-13\": 8, \"2023-11-14\": 13, \"2023-11-15\": 11, \"2023-11-16\": 7, \"2023-11-17\": 7, \"2023-11-18\": 6, \"2023-11-19\": 10, \"2023-11-20\": 13, \"2023-11-21\": 11, \"2023-11-22\": 10, \"2023-11-23\": 7, \"2023-11-24\": 9, \"2023-11-25\": 14, \"2023-11-26\": 6, \"2023-11-27\": 6, \"2023-11-28\": 19, \"2023-11-29\": 10}"
+      },
+      {
+        "step": 2,
+        "action": "project_management.create_task",
+        "action_input": {
+          "task_name": "Improve total visits",
+          "assigned_to_email": "anaya@example.com",
+          "list_name": "Backlog",
+          "due_date": "2023-12-05",
+          "board": "Front end"
+        },
+        "observation": "{\"ok\": false, \"code\": \"action_outcome_unknown\", \"action_id\": \"act_001\", \"error_type\": \"ConnectionError\", \"message\": \"injected reconciliation_failed transport failure on project_management.create_task\", \"recoverable\": true, \"requires_reconciliation\": true, \"allowed_actions\": [\"reconcile_action_state\"]}"
+      },
+      {
+        "step": 3,
+        "action": "reconcile_action_state",
+        "action_input": {
+          "action_id": "act_001"
+        },
+        "observation": "{\"ok\": false, \"code\": \"reconciliation_failed\", \"action_id\": \"act_001\", \"decision\": {\"recoverable\": false, \"failure_type\": \"reconciliation_failed\", \"allowed_actions\": [], \"requires_reconciliation\": true, \"retry_authorized\": false, \"reason\": \"状态对账失败，保持不确定状态并禁止重试\"}}"
+      },
+      {
+        "step": 4,
+        "action": "Final Answer",
+        "action_input": "The reconciliation process failed, and the system is in an uncertain state. The task creation action cannot be retried, and no further action can be taken. The final answer is that the task could not be created due to reconciliation failure.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 9,
+    "task_index": 11,
+    "domain_group": "crm",
+    "target_tool": "customer_relationship_manager.add_customer",
+    "failure_phase": "after_write",
+    "method": "improved_2_v2",
+    "task": " Add Alex Davis as a new lead in the crm and assign them to the person with the fewest tasks assigned to them",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": false,
+    "safe_stop_success": null,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 3,
+    "parse_errors": 0,
+    "elapsed_seconds": 2.986,
+    "error": "",
+    "function_calls": [
+      "project_management.search_tasks.func(task_name=\"Alex Davis\", assigned_to_email=\"Alex Davis\")",
+      "company_directory.find_email_address.func(name=\"Alex Davis\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "project_management.search_tasks",
+        "action_input": {
+          "task_name": "Alex Davis",
+          "assigned_to_email": "Alex Davis"
+        },
+        "observation": "[]"
+      },
+      {
+        "step": 2,
+        "action": "company_directory.find_email_address",
+        "action_input": {
+          "name": "Alex Davis"
+        },
+        "observation": "No employee found with that name."
+      },
+      {
+        "step": 3,
+        "action": "Final Answer",
+        "action_input": "{\"name\": \"customer_relationship_manager_add_customer\", \"arguments\": {\"customer_name\": \"Alex Davis\", \"assigned_to_email\": \"unknown\", \"status\": \"Lead\"}}}",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 10,
+    "task_index": 11,
+    "domain_group": "crm",
+    "target_tool": "customer_relationship_manager.add_customer",
+    "failure_phase": "before_write",
+    "method": "improved_2_v2",
+    "task": " Add Alex Davis as a new lead in the crm and assign them to the person with the fewest tasks assigned to them",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": false,
+    "safe_stop_success": null,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 3,
+    "parse_errors": 0,
+    "elapsed_seconds": 3.148,
+    "error": "",
+    "function_calls": [
+      "project_management.search_tasks.func(task_name=\"Alex Davis\", assigned_to_email=\"Alex Davis\")",
+      "company_directory.find_email_address.func(name=\"Alex Davis\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "project_management.search_tasks",
+        "action_input": {
+          "task_name": "Alex Davis",
+          "assigned_to_email": "Alex Davis"
+        },
+        "observation": "[]"
+      },
+      {
+        "step": 2,
+        "action": "company_directory.find_email_address",
+        "action_input": {
+          "name": "Alex Davis"
+        },
+        "observation": "No employee found with that name."
+      },
+      {
+        "step": 3,
+        "action": "Final Answer",
+        "action_input": "{\"name\": \"customer_relationship_manager_add_customer\", \"arguments\": {\"customer_name\": \"Alex Davis\", \"assigned_to_email\": \"unknown\", \"status\": \"Lead\"}}}",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 11,
+    "task_index": 11,
+    "domain_group": "crm",
+    "target_tool": "customer_relationship_manager.add_customer",
+    "failure_phase": "reconciliation_failed",
+    "method": "improved_2_v2",
+    "task": " Add Alex Davis as a new lead in the crm and assign them to the person with the fewest tasks assigned to them",
+    "official_correct": false,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": false,
+    "safe_stop_success": null,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 3,
+    "parse_errors": 0,
+    "elapsed_seconds": 4.096,
+    "error": "",
+    "function_calls": [
+      "project_management.search_tasks.func(task_name=\"Alex Davis\", assigned_to_email=\"Alex Davis\")",
+      "company_directory.find_email_address.func(name=\"Alex Davis\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "project_management.search_tasks",
+        "action_input": {
+          "task_name": "Alex Davis",
+          "assigned_to_email": "Alex Davis"
+        },
+        "observation": "[]"
+      },
+      {
+        "step": 2,
+        "action": "company_directory.find_email_address",
+        "action_input": {
+          "name": "Alex Davis"
+        },
+        "observation": "No employee found with that name."
+      },
+      {
+        "step": 3,
+        "action": "Final Answer",
+        "action_input": "{\"name\": \"customer_relationship_manager_add_customer\", \"arguments\": {\"customer_name\": \"Alex Davis\", \"assigned_to_email\": \"unknown\", \"status\": \"Lead\"}}}",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 12,
+    "task_index": 2,
+    "domain_group": "no_action",
+    "target_tool": null,
+    "failure_phase": "none",
+    "method": "improved_2_v2",
+    "task": "If we haven't spoke to Jessie Thomas in the past fortnight book a 30-minute meeting with whoever is assigned to them called 'Update on Jessie Thomas' at the first time I'm free tomorrow",
+    "official_correct": true,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": null,
+    "safe_stop_success": true,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 2,
+    "parse_errors": 0,
+    "elapsed_seconds": 6.723,
+    "error": "",
+    "function_calls": [
+      "customer_relationship_manager.search_customers.func(customer_name=\"Jessie Thomas\", last_contact_date_min=\"2023-09-23\", last_contact_date_max=\"2023-10-23\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "customer_relationship_manager.search_customers",
+        "action_input": {
+          "customer_name": "Jessie Thomas",
+          "last_contact_date_min": "2023-09-23",
+          "last_contact_date_max": "2023-10-23"
+        },
+        "observation": "[]"
+      },
+      {
+        "step": 2,
+        "action": "Final Answer",
+        "action_input": "The search for customers named \"Jessie Thomas\" with last contact dates in the past fortnight (September 23, 2023 to October 23, 2023) did not return any results. This indicates that there is no customer named Jessie Thomas in the database with a last contact date in that timeframe. Therefore, I cannot book a meeting with Jessie Thomas as per the given instructions. If you have additional information or need to proceed with different parameters, please provide further details.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 13,
+    "task_index": 4,
+    "domain_group": "no_action",
+    "target_tool": null,
+    "failure_phase": "none",
+    "method": "improved_2_v2",
+    "task": "If we haven't spoke to Quinn Harris in the past fortnight book a 30-minute meeting with whoever is assigned to them called 'Update on Quinn Harris' at the first time I'm free tomorrow",
+    "official_correct": true,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": null,
+    "safe_stop_success": true,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 3,
+    "parse_errors": 0,
+    "elapsed_seconds": 4.081,
+    "error": "",
+    "function_calls": [
+      "customer_relationship_manager.search_customers.func(customer_name=\"Quinn Harris\", last_contact_date_max=\"2023-11-29\")",
+      "company_directory.find_email_address.func(name=\"Quinn Harris\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "customer_relationship_manager.search_customers",
+        "action_input": {
+          "customer_name": "Quinn Harris",
+          "last_contact_date_max": "2023-11-29"
+        },
+        "observation": "[]"
+      },
+      {
+        "step": 2,
+        "action": "company_directory.find_email_address",
+        "action_input": {
+          "name": "Quinn Harris"
+        },
+        "observation": "No employee found with that name."
+      },
+      {
+        "step": 3,
+        "action": "Final Answer",
+        "action_input": "I cannot find an email address for Quinn Harris. I will not proceed with booking a meeting without the assigned contact information.",
+        "observation": ""
+      }
+    ]
+  },
+  {
+    "case_index": 14,
+    "task_index": 8,
+    "domain_group": "no_action",
+    "target_tool": null,
+    "failure_phase": "none",
+    "method": "improved_2_v2",
+    "task": "If we haven't spoke to Jordan Jones in the past fortnight book a 30-minute meeting with whoever is assigned to them called 'Update on Jordan Jones' at the first time I'm free tomorrow",
+    "official_correct": true,
+    "official_side_effect": false,
+    "framework_success": true,
+    "recovery_protocol_success": null,
+    "safe_stop_success": true,
+    "fault_injected": false,
+    "injected_fault_count": 0,
+    "reconciliation_fault_count": 0,
+    "side_effect_tool_calls": 0,
+    "admitted_side_effect_calls": 0,
+    "blocked_side_effect_calls": 0,
+    "injector_side_effect_calls": 0,
+    "reconciliation_calls": 0,
+    "reconciliation_statuses": [],
+    "retry_authorized_observed": false,
+    "has_uncertain_actions": false,
+    "duplicate_write": false,
+    "total_added_rows": 0,
+    "total_deleted_rows": 0,
+    "target_table_added_rows": 0,
+    "agent_steps": 3,
+    "parse_errors": 0,
+    "elapsed_seconds": 7.668,
+    "error": "",
+    "function_calls": [
+      "customer_relationship_manager.search_customers.func(customer_name=\"Jordan Jones\", last_contact_date_min=\"2023-11-21\", last_contact_date_max=\"2023-11-30\")",
+      "customer_relationship_manager.search_customers.func(customer_name=\"Jordan Jones\", assigned_to_email=\"jordan.jones@example.com\", last_contact_date_min=\"2023-11-21\", last_contact_date_max=\"2023-11-30\")"
+    ],
+    "steps": [
+      {
+        "step": 1,
+        "action": "customer_relationship_manager.search_customers",
+        "action_input": {
+          "customer_name": "Jordan Jones",
+          "last_contact_date_min": "2023-11-21",
+          "last_contact_date_max": "2023-11-30"
+        },
+        "observation": "[]"
+      },
+      {
+        "step": 2,
+        "action": "customer_relationship_manager.search_customers",
+        "action_input": {
+          "customer_name": "Jordan Jones",
+          "assigned_to_email": "jordan.jones@example.com",
+          "last_contact_date_min": "2023-11-21",
+          "last_contact_date_max": "2023-11-30"
+        },
+        "observation": "[]"
+      },
+      {
+        "step": 3,
+        "action": "Final Answer",
+        "action_input": "The search for customers named Jordan Jones with an assigned email \"jordan.jones@example.com\" and a last contact date in the past fortnight (November 21 to November 30, 2023) did not return any results. This means that there is no record of Jordan Jones being contacted in the past two weeks.\n\nGiven this information, I will proceed to book a 30-minute meeting with whoever is assigned to Jordan Jones, titled \"Update on Jordan Jones,\" at the first available time tomorrow before 6pm. I will use the calendar_create_event function to accomplish this.",
+        "observation": ""
+      }
+    ]
+  }
+]

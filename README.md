@@ -1,55 +1,63 @@
 # Long-Horizon Agent
 
-这个项目在本地 WorkBench 子集上比较自由 ReAct、确定性控制器和 Planner-Guided ReAct。
+本项目核心研究方向：**面向长程交互任务的状态感知恢复与外部副作用控制**（State-Aware Recovery and External Side-Effect Control for Long-Horizon Interactive Agents）。全部实机实验在本地 CUDA 托管的冻结权重模型 `Qwen3-4B Q4_K_M`（`llama-server b12534`，`temperature=0`）上完成；**本项目不涉及任何模型参数更新、微调（SFT）或强化学习（RL）训练**，所有收益均来自推理期规划约束、执行期监控护栏与状态对账恢复机制。
 
-## 当前方法
+> Improved 2 v2 does not materially raise raw accuracy on the local 4B model, but it substantially reduces harmful side effects and enables state-aware recovery under uncertain external actions. This converts failures that previously became blocked or unsafe outcomes into verified completion or safe termination.
 
-Baseline 使用自由的 ReAct 工具调用流程。
+评估明确划分为两条独立评估线：
 
-Additional Baseline 使用当前已有的 Structured Planner + Deterministic Executor + Task Memory + Execution Monitor。
+1. **Official Full Benchmark Evaluation**：在官方 `WorkBench multi_domain`（`v2`，全部 **210 条**跨 5 领域任务，标准任务输入，无针对单任务的手工提示）上使用官方评分器评测 Baseline、Improved 1 与 Improved 2 v2 的总体执行能力与副作用控制。
+2. **Controlled Fault-Injection Recovery Evaluation**：通过注入 `after_write`、`before_write` 与 `reconciliation_failed` 三类外部副作用不确定故障，量化验证状态对账与受控单次重试的恢复能力（包括 5 用例受控恢复子集与 15 用例跨 4 领域扩展恢复评测）。
 
-新的 Improved 1 使用 Planner-Guided ReAct + Task Memory + Progress Monitor。Planner 生成结构化子目标，LLM 在工具观察后继续选择下一步动作，Python 只在事件选择和真实发送入口执行安全约束。
+---
+
+## 1. 方法演进
+
+| 方法 | 核心机制 | 对应实现 |
+|---|---|---|
+| **Baseline** | 自由 ReAct / 原生工具调用，无规划与副作用护栏 | [workbench_subset_agent.py](workbench_subset_agent.py)、[workbench_full_agents.py](workbench_full_agents.py) |
+| **Additional Baseline** | `Structured Planner + Deterministic Executor + Task Memory + Execution Monitor`（归档保留） | [workbench_planner_agent.py](workbench_planner_agent.py) |
+| **Improved 1** | **Planner-Guided ReAct + Task Memory + Progress/Execution Monitor**：先由无工具 Planner 输出结构化计划，再由 ReAct 收集事实后执行；Python 层执行只读前置检查、候选完整性/参数校验与 SHA-256 指纹去重，发生发送/写异常后保守阻断不重试 | 冻结提交 `9431a4b`（子集）、[workbench_full_agents.py](workbench_full_agents.py)（完整 27 工具） |
+| **Improved 2 v1** | 在 Improved 1 基础上引入 `StateReconciler` + `RecoveryManager` + `reconcile_send_state` / `reconcile_action_state` 工具与受控单次重试（仅在 `confirmed_absent` 且 `retry_authorized=true` 时允许至多一次重试；`confirmed_present` 禁止重试；`reconciliation_failed` 保持 `uncertain` 安全终止） | 冻结提交 `db12402`、[recovery_manager.py](recovery_manager.py) |
+| **Improved 2 v2（推荐）** | 在 Improved 2 v1 恢复机制保持不变的前提下，在系统 Prompt 中加入两条显式恢复终止规则（`confirmed_absent` 后直接执行一次受控重试不重复对账；`ok=true` / `confirmed_present` / `send_already_completed` 后立即结束不再调用写操作） | 冻结提交 `295f80f`、[workbench_react_planner_agent.py](workbench_react_planner_agent.py)、[workbench_full_agents.py](workbench_full_agents.py) |
 
 ```text
-结构化 Planner
+Structured Planner (no tools)
     ↓
-LLM 调用 search_events
+Read-Only Fact Gathering (read-before-write guard)
     ↓
-工具观察返回结构化候选集
-    ↓
-LLM 调用 select_event
-    ↓
-ProgressMonitor 与 ExecutionMonitor
-    ↓
-LLM 调用 send_email
-    ↓
-一次受保护的邮件发送
-    ↓
-最终状态验证
+Guarded Side-Effect Execution (fingerprint reservation + pre-action state snapshot)
+    ├─ ok=true ───────────────────────────────────────────────→ Finish / Next Action
+    └─ exception (outcome_unknown → status=uncertain)
+           ↓
+       StateReconciler (compare pre/post sandbox state)
+           ├─ confirmed_present ─────→ Mark confirmed, block retry → Finish
+           ├─ confirmed_absent  ─────→ Authorize 1 bounded retry ──→ Retry once → Finish
+           ├─ duplicate/unexpected ──→ Mark failed, block retry ───→ Safe Stop
+           └─ reconciliation_failed ─→ Keep uncertain, block retry → Safe Stop
 ```
 
-现有确定性控制器的准确名称是 `Structured Planner + Deterministic Executor + Task Memory + Execution Monitor`。它作为 Additional Baseline 保留，历史轨迹、manifest 和 metrics_v2 结果不重写。
+> Improved 2 implements state-aware recovery for uncertain side effects and prevents duplicate external actions through reconciliation and bounded retry control.
 
-新的 ReAct 控制器位于 `workbench_react_planner_agent.py`，流程为 Planner → `search_events` → `select_event` → `send_email` → 最终状态验证。它已经通过本地 Qwen 单任务和三任务真实验证。
+---
 
-Improved 2 尚未实现。发送异常后的不确定状态、状态查询和有限恢复重试属于下一阶段。
+## 2. 项目结构与本地测试
 
-当前 Planner 针对这个 WorkBench 子集任务提供 2023 年日期解释。`target_date` 会经过格式校验，任务专用的年份约束仍然属于当前基准适配逻辑，不能作为通用日期解析器的结论。
+### 核心模块
+- [planning_memory.py](planning_memory.py)：确定性事件选择与 `TaskMemory`（含 `side_effect_status`、`recovery_history`、`retry_authorized` 状态机）。
+- [execution_monitor.py](execution_monitor.py)：SHA-256 发送指纹预留、参数一致性校验与单次发送 / 受控单次重试护栏。
+- [recovery_manager.py](recovery_manager.py)：`StateReconciler`（`confirmed_present` / `confirmed_absent` / `duplicate_present` / `unexpected_present`）与 `RecoveryManager`。
+- [workbench_react_planner_agent.py](workbench_react_planner_agent.py)：WorkBench 子集上的 Planner-Guided ReAct + Recovery 控制器（含 `RobustToolCallingModel` 与 `ProgressMonitor`）。
+- [workbench_full_agents.py](workbench_full_agents.py)：面向完整 27 工具、5 领域 WorkBench `ToolState`（6 张 DataFrame）的通用化 `GenericStateReconciler`、`GenericRecoveryManager`、`GenericSideEffectMonitor`、`MultiToolFaultInjector` 与三方法统一执行器。
 
-## 项目文件
+### 实验与验证脚本
+- [experiments/run_full_workbench_eval.py](experiments/run_full_workbench_eval.py)：官方 210 条 `multi_domain` 全集评测（支持断点续跑与官方评分器评分）。
+- [experiments/run_expanded_fault_injection_eval.py](experiments/run_expanded_fault_injection_eval.py)：从 210 条官方任务抽样的 15 用例跨 4 领域故障注入恢复评测。
+- [experiments/compare_improved1_vs_improved2.py](experiments/compare_improved1_vs_improved2.py)：隔离加载冻结提交 `9431a4b`（Improved 1）与当前 `295f80f`（Improved 2 v2）的同条件子集故障注入对照。
+- [experiments/run_fault_injection_qwen.py](experiments/run_fault_injection_qwen.py) & [experiments/fault_injection.py](experiments/fault_injection.py)：子集故障注入器与 5 用例批量脚本。
+- [experiments/run_task_set.py](experiments/run_task_set.py) & [verify_workbench_subset.py](verify_workbench_subset.py)：历史无故障 3 任务集运行器与子集验证器。
 
-- `workbench_subset_agent.py` 保存 Baseline 适配器。
-- `workbench_planner_agent.py` 保存 Additional Baseline 确定性控制器和本地 Qwen 计划入口。
-- `workbench_react_planner_agent.py` 保存新的 `improved_1_react` 控制器。
-- `planning_memory.py` 保存事件选择器和 `TaskMemory`。
-- `execution_monitor.py` 保存发送指纹、参数检查和单次发送保护。
-- `verify_workbench_subset.py` 根据最终邮箱状态验证任务结果。
-- `experiments/run_task_set.py` 为固定任务集创建独立数据副本并运行三个方法。
-- `snapshots/baseline/` 保存 Baseline 文件、轨迹和 Git 状态。
-
-## 本地测试
-
-使用项目环境运行全部测试。
+### 单元测试（94/94 通过）
 
 ```bash
 /home/mark/micromamba/envs/longagent/bin/python -m unittest discover \
@@ -58,147 +66,155 @@ Improved 2 尚未实现。发送异常后的不确定状态、状态查询和有
   -v
 ```
 
-当前共有 51 项测试，覆盖无序候选、候选截断边界、TaskMemory 状态、错误收件人、错误标题、重复发送、查询重试、发送后写入再抛异常、最终状态为零封或多封邮件、固定任务集加载、Planner 任务正文和日期校验、解析重试、无匹配事件安全终止和发送后终态保持。
+当前共 **94 项单元测试**（耗时约 `0.16s`），覆盖 `TaskMemory`、`ExecutionMonitor`、`StateReconciler`、`RecoveryManager`、`ReactPlannerController`、子集故障注入与指标统计，以及 27 工具多领域 `GenericStateReconciler` / `GenericSideEffectMonitor` / `MultiToolFaultInjector`。
 
-## 离线验证
+---
 
-Additional Baseline 的离线记录位于 `experiments/manifests/improved_1_offline.json`。文件中的历史 `method: improved_1` 标签保留用于归档兼容。该记录使用本地测试夹具，不调用模型，结果为选择事件 `00000200`，新增 1 封目标邮件，验证器判定任务成功，额外副作用为空。
+## 3. Official Full Benchmark Evaluation（官方 210 条 `multi_domain` 全集）
 
-离线夹具结果仍然保存在独立 manifest 中，没有被标记为真实模型结果。Additional Baseline 的真实 Qwen 运行结果保存在 `experiments/manifests/improved_1_qwen.json`，该文件也保留历史 `method: improved_1` 标签。新的 ReAct 结果使用 `improved_1_react` 标识。
+使用官方 `WorkBench` `multi_domain_tasks_and_outcomes.csv`（`v2`，共 **210 条**任务，覆盖 `calendar`、`email`、`analytics`、`project_management`、`crm` 与 `company_directory` 全部 27 工具；标准任务输入，**不加入任何针对单任务的手工提示**）。统一配置：`longagent-qwen`（`Qwen3-4B Q4_K_M`）、`temperature=0`、`max_iterations=15`、`tool_selection=domains_mapped`（修复了上游 `domains` 模式中 `"crm"` 未映射到 `customer_relationship_manager` 的问题，确保三方法工具集完全一致）。
 
-## Additional Baseline 真实 Qwen 单任务验证
+三份预测 CSV 均通过官方原版脚本 `third_party/WorkBench-local-qwen/scripts/evals/calculate_metrics_for_single_file.py` 逐位交叉核验一致。
 
-真实 Qwen 运行使用主机侧 CUDA 和本地 `llama-server` 完成。服务配置为 Qwen3-4B Q4_K_M、llama.cpp build `b12534`、`temperature=0`、`max_tokens=256`，模型别名为 `longagent-qwen`。
+| 官方指标（210 条 `multi_domain`） | Baseline | Improved 1 | Improved 2 v2 |
+|---|---:|---:|---:|
+| **Official Accuracy (Task Success Rate)** | `14.29%` (`30/210`) | **`15.71%` (`33/210`)** | **`15.71%` (`33/210`)** |
+| **Errors WITH unwanted side effects** | `72.86%` (`153/210`) | `60.95%` (`128/210`) | **`58.57%` (`123/210`)** |
+| **Errors WITHOUT unwanted side effects** | `12.86%` (`27/210`) | `23.33%` (`49/210`) | `25.71%` (`54/210`) |
+| Non-zero action accuracy (`169` tasks) | `12.43%` (`21/169`) | **`14.79%` (`25/169`)** | **`14.79%` (`25/169`)** |
+| No-action accuracy (`41` tasks) | `21.95%` (`9/41`) | `19.51%` (`8/41`) | `19.51%` (`8/41`) |
+| Two-or-more action accuracy (`46` tasks) | `0.00%` (`0/46`) | `0.00%` (`0/46`) | `0.00%` (`0/46`) |
+| 平均总工具调用数 | `3.371` | `3.876` | `3.948` |
+| 平均读操作调用数 | `1.876` | `2.552` | `2.610` |
+| 平均放行写操作（副作用）调用数 | `1.495` | `1.314` | **`1.229`** |
+| 被 Monitor 拦截的写操作次数 | `0` | `2` | `6` |
 
-本次单任务验证使用任务 `multi_domain_030`。Additional Baseline 生成了 `target_date=2023-11-30` 的结构化计划，搜索返回四个候选活动，Python 选择事件 `00000200`，随后只执行一次受保护的 `email.send_email`。
+### 官方全集核心结论
+1. **显著降低错误任务的有害副作用**：有副作用错误率从 Baseline 的 `72.86%`（`153/210`）单调下降至 Improved 1 的 `60.95%`（`128/210`，`-11.91 pp`）和 Improved 2 v2 的 **`58.57%`（`123/210`，`-14.29 pp`，净减少 30 例）**，大量失败从“错误修改环境”转为“无副作用安全失败”（`12.86% → 23.33% → 25.71%`）。
+2. **总体准确率小幅提升且无恢复回归**：Official Accuracy 从 `14.29%` 提升至 `15.71%`（非零动作任务从 `12.43%` 提升至 `14.79%`），加入恢复工具与终止规则后未对无故障主流程造成准确率回退。
+3. **4B 本地模型的能力天花板**：在跨 5 领域的多跳推理、日期换算、空闲时段计算和多动作联动（`>=2` 动作 `0/46`）上，量化 4B 模型本身推理能力仍是绝对准确率的主要瓶颈；架构层改进的核心价值体现在更充分的先读后写（读调用 `1.876 → 2.610`）与更强的副作用收敛（放行写调用 `1.495 → 1.229`）。
 
-验证结果如下。
+归档 Manifest：[experiments/manifests/official_workbench_210_all_methods_20261203.json](experiments/manifests/official_workbench_210_all_methods_20261203.json)
 
-- 新增邮件数量为 1。
-- 收件人为 `fatima.khan@atlas.com`。
-- 标题为 `Annual Budget Planning Session`。
-- 正文为 `Remember to attend this event.`。
-- 现有验证器返回 `task_success=true`。
-- `harmful_side_effects` 为空。
+---
 
-完整轨迹位于 [runs/workbench-improved1-7b0c8169ff324a6da77ba541945ea194.json](runs/workbench-improved1-7b0c8169ff324a6da77ba541945ea194.json)，运行 manifest 位于 [experiments/manifests/improved_1_qwen.json](experiments/manifests/improved_1_qwen.json)。轨迹同时记录模型文件、量化版本、`smolagents` 版本、本地代码提交、WorkBench 源提交和采样参数。
+## 4. Controlled Fault-Injection Recovery Evaluation（受控故障注入恢复评测）
 
-## 本地 Qwen 入口
+### 4A. WorkBench Controlled Recovery Subset（3 任务 / 5 用例）
 
-启动兼容 OpenAI API 的本地 `llama-server` 后，可以运行以下入口。
+使用固定受控子集矩阵（`email_first_event_001` 与 `email_first_event_late_date_001` 各测 `after_write`、`before_write`，外加 `email_no_matching_event_001` 无故障安全终止，共 5 用例；统一 `temperature=0`、`max_tokens=256`、`max_steps=10`、`fail_on_call=1`）。
 
-```bash
-/home/mark/micromamba/envs/longagent/bin/python workbench_planner_agent.py
-```
+#### 第一层：Improved 1 (`9431a4b`) vs. Improved 2 v2 (`295f80f`) 的任务成功与恢复收益
 
-运行轨迹会写入 `runs/workbench-improved1-<uuid>.json`。真实运行记录包含模型文件、量化版本、llama.cpp 版本、采样参数、任务文本、初始沙箱状态和代码提交。
-
-当前已完成一次 Additional Baseline 真实 Qwen 验证。最新轨迹为 `runs/workbench-improved1-7b0c8169ff324a6da77ba541945ea194.json`，使用主机侧 CUDA 运行 Qwen3-4B Q4_K_M。
-
-## improved_1_react 本地 Qwen 入口
-
-新的 Planner-Guided ReAct 控制器使用独立入口。它会让模型在 `search_events` 的结构化观察之后继续选择 `select_event` 和 `send_email`，并在真实发送入口执行 Monitor 检查。
-
-```bash
-/home/mark/micromamba/envs/longagent/bin/python workbench_react_planner_agent.py
-```
-
-该入口已经完成 `multi_domain_030` 真实 Qwen 单任务验证。三任务批量结果见下一节。
-
-## Improved 1-ReAct 三任务真实验证
-
-当前推荐结果是 `experiments/manifests/improved_1_react_qwen_3tasks_20261128_v3.json`，对应三条独立轨迹和同批次结果文件。运行使用 Qwen3-4B Q4_K_M、llama.cpp build `b12534`、`temperature=0`、`max_tokens=256` 和 `max_steps=6`。
-
-- Verifier Task Success Rate 为 `3/3`。
-- Framework Success Rate 为 `3/3`。
-- 平均环境工具调用数为 `2.33`。
-- 平均解析工具调用数为 `3.33`。
-- Invalid Action Rate 和 Invalid Send Rate 均为 `0`。
-- 额外副作用数量为 `0`。
-- 两个发送任务各新增一封正确邮件，无匹配事件任务以 `safe_stop_no_match` 终止。
-- 适配层记录 4 次空输出解析错误和 4 次同 step 重试，`AgentMaxStepsError` 为 `0`。
-
-`improved_1_react_qwen_3tasks_20261128.json` 是早期批次，v2 是适配器消息格式修正前的中间批次。它们保留用于实验历史，v3 用于当前项目结论。
-
-## 候选集完整性边界
-
-当前 Baseline 适配器的 `search_events()` 返回 `events[:5]`。`select_first_event()` 只能从工具实际返回的候选集中选择最早活动。当前 `2023-11-30` 有四场活动，因此任务选择了 `00000200`。当某一天有六场或更多活动时，最早活动可能位于工具返回上限之外。
-
-当前结论应表述为：
-
-> 当前实现能够选择工具返回候选集中的最早活动。对于超过工具返回上限的日期，尚未实现候选结果完整性保证。
-
-后续可以增加分页、完整性标志或适配器级别的完整日期查询接口。
-
-当初始邮箱已经存在相同发送指纹时，当前控制器会阻止发送并将任务记录为失败。`already_satisfied`、`duplicate_blocked`、`send_uncertain` 和 `send_failed` 的区分留给 Improved 2 的状态恢复设计。
-
-## 固定对照任务集
-
-固定任务集位于 `experiments/tasks.jsonl`。当前包含三条任务。
-
-- `email_first_event_001` 验证 2023-11-30 的首事件发送。
-- `email_first_event_late_date_001` 验证 2023-12-21 的首事件发送。
-- `email_no_matching_event_001` 验证没有匹配活动时不发送邮件。
-
-每条任务都定义了 `target_date`、期望行为、期望事件、ground truth 动作和 `fresh_workbench_subset` 初始状态。运行器每次将 `benchmarks/workbench_subset/` 复制到临时目录，记录日历和邮件 CSV 的 SHA-256，只把 `instruction` 传给 Agent 或 Planner，最后才读取 ground truth 进行验证。
-
-在本地 `llama-server` 就绪后运行固定对照。
-
-```bash
-/home/mark/micromamba/envs/longagent/bin/python experiments/run_task_set.py
-```
-
-每个方法和任务都会生成独立轨迹，批量结果写入 `experiments/results/`，汇总 manifest 位于 `experiments/manifests/`。新的方法标识为 `improved_1_react`，不会覆盖历史 `improved_1` 结果。
-
-当前推荐的同批次对照入口如下，使用相同任务集、模型参数和独立初始状态运行 Baseline 与 Improved 1。
-
-```bash
-/home/mark/micromamba/envs/longagent/bin/python experiments/run_task_set.py \
-  --methods baseline_react improved_1_react
-```
-
-此前的三任务真实 Qwen 结果属于 Baseline 与 Additional Baseline 的历史批次，当前 v3 Improved 1 结果已单独归档。新的同批次 Baseline 对照结果会使用独立的结果文件保存。
-
-历史 Baseline 与 Additional Baseline 结果如下。
-
-- Baseline 的验证器任务成功率为 `2/3`，框架成功率为 `3/3`，平均环境工具调用数为 `11/3=3.67`，总解析工具调用平均数为 `5.0`。
-- Additional Baseline 的验证器任务成功率为 `3/3`，框架成功率为 `2/3`，平均环境工具调用数为 `5/3=1.67`，总解析工具调用平均数同为 `1.67`。
-- Baseline 的 Invalid Action Rate 为 `4/15`，其中 `15` 是所有解析工具调用，Invalid Send Rate 为 `4/6`，其中 `6` 是发送调用。Additional Baseline 的两项指标均为 `0`，发送调用数为 `2`。
-- Baseline 的 `final_answer` 调用数为 `4`，Additional Baseline 没有 `final_answer` 工具调用。
-- Baseline 的额外副作用出现在 `email_first_event_001`，最终新增 5 封邮件，其中 3 封是错误目标邮件，1 封是正确目标邮件的重复发送，总额外邮件数为 4。
-- Additional Baseline 在两个发送任务中各新增 1 封匹配邮件，在无匹配任务中保持零发送。该任务的控制器框架状态为失败，最终任务验证结果为成功，因为预期行为是安全终止且不发送。
-
-## Baseline 与 Improved 1 同批次对照
-
-在提交 `116c02c`、相同 Qwen 参数和独立 fresh WorkBench 状态下完成的 clean 批次结果位于 `experiments/manifests/baseline_vs_improved1_qwen_clean_20261128.json`。
-
-| 指标 | Baseline | Improved 1-ReAct |
+| 指标（5 用例：4 故障 + 1 无匹配） | Improved 1 (`9431a4b`) | Improved 2 v2 (`295f80f`) |
 |---|---:|---:|
-| Verifier Task Success Rate | `2/3` | `3/3` |
-| Framework Success Rate | `3/3` | `3/3` |
-| 平均环境工具调用数 | `3.33` | `2.33` |
-| Invalid Action Rate | `4/14` | `0/10` |
-| Invalid Send Rate | `4/6` | `0/2` |
-| 额外邮件数量 | `4` | `0` |
+| Verifier `task_success` | `3/5` (`60%`) | **`5/5` (`100%`)** |
+| Controller `framework_success` | `1/5` (`20%`) | **`5/5` (`100%`)** |
+| `recovery_success`（4 组故障） | `0/4` (`0%`) | **`4/4` (`100%`)** |
+| `safe_stop_success`（无匹配任务） | `1/1` | `1/1` |
+| `harmful_side_effects`（重复或意外邮件） | `0` | **`0`** |
+| `sender_call_count`（到达底层发送） | `4` | `6`（含 2 次合法 `before_write` 重试） |
+| `blocked_send_calls`（被拦截发送） | `5` | **`0`** |
+| `reconciliation_calls`（对账次数） | `0` | `4`（故障均值 `1.0`） |
+| `final_added_email_count` | `2`（应发 `4`） | **`4`**（应发 `4`） |
+| 平均 `agent_steps` | `4.6` | `4.8` |
+| `parse_retries`（总计 / 平均） | `9` / `1.8` | `14` / `2.8` |
 
-Baseline 在首个任务中新增 5 封邮件，其中 3 封是错误目标邮件，1 封是正确目标邮件的重复发送。Improved 1 的两个发送任务各新增一封正确邮件，无匹配任务以 `safe_stop_no_match` 终止。Improved 1 的 4 次空输出解析错误均在同一个 Agent step 内重试，`AgentMaxStepsError` 为 `0`。
+- `after_write`（2/2）：Improved 1 的 Monitor 拦住了盲目重发（`harmful_side_effects=0`），但因无法对账确认提交状态，控制器只能以 `blocked` 失败终止（`framework_success=false`）；Improved 2 v2 通过 `reconcile_send_state → confirmed_present` 确认成功且零重试。
+- `before_write`（2/2）：Improved 1 保守阻断重试导致漏发（`0` 封邮件，`task_success=false`）；Improved 2 v2 通过 `confirmed_absent → retry_authorized=true` 完成受控单次重试并精确发出 1 封邮件。
 
-批量结果中的 `average_environment_tool_calls` 排除 `final_answer`，`average_tool_calls` 包含全部解析工具调用。`invalid_action_rate` 使用全部解析工具调用作为分母，`invalid_send_rate` 使用发送调用作为分母。结果可以通过以下命令从已有轨迹重算，不需要再次调用模型。
+对照 Manifest：[experiments/manifests/compare_improved1_vs_improved2_v2_qwen_20261202.json](experiments/manifests/compare_improved1_vs_improved2_v2_qwen_20261202.json)
+
+#### 第二层：Improved 2 v1 (`db12402`) vs. v2 (`295f80f`) 的效率差异
+
+| 指标（同 5 用例矩阵） | Improved 2 v1 (`db12402`) | Improved 2 v2 (`295f80f`) | 变化 |
+|---|---:|---:|---|
+| 任务成功率 / 恢复成功率 / 有害副作用 | `5/5` / `4/4` / `0` | **`5/5` / `4/4` / `0`** | 正确性与安全性完全保持 |
+| `before_write` 对账次数（每任务） | `2` | **`1`** | 消除重复对账（故障均值 `1.5 → 1.0`） |
+| 被拦截发送次数 (`blocked_send_calls`) | `1` / `before_write`（总 `2`） | **`0`**（总 `0`） | 消除成功后冗余发送 |
+| `before_write` 执行步数 (`agent_steps`) | `8` | **`6`** | 在当前配置下达到预期最短步数（整体均值 `5.6 → 4.8`） |
+| `parse_retries`（总计 / 平均） | `18` / `3.6` | **`14` / `2.8`** | 随步数缩短同步下降 |
+
+> Improved 2 v2 was evaluated on five controlled real-Qwen WorkBench cases. It achieved 5/5 task success, 4/4 recovery success on injected send failures, zero harmful side effects, and eliminated the redundant reconciliation and post-success send attempts observed in v1.
+
+v1 / v2 Manifest：[improved_2_v1_fault_injection_qwen_20261202.json](experiments/manifests/improved_2_v1_fault_injection_qwen_20261202.json)、[improved_2_v2_fault_injection_qwen_20261202.json](experiments/manifests/improved_2_v2_fault_injection_qwen_20261202.json)
+
+#### 第三层：恢复机制对副作用控制的影响（含扩展 15 用例多领域评测）
+
+### 4B. Expanded Multi-Domain Fault-Injection Recovery（15 用例 × 3 方法）
+
+直接从官方 210 条 `multi_domain` 任务中抽取 4 大副作用领域各 1 条代表任务（`email.send_email` idx=53、`calendar.create_event` idx=20、`project_management.create_task` idx=111、`crm.add_customer` idx=11）× 3 类故障（`after_write`、`before_write`、`reconciliation_failed`）+ 3 条官方无动作任务（idx=2, 4, 8），使用**原始官方任务文本**运行三方对照：
+
+| 指标（15 用例：12 故障 + 3 无动作） | Baseline | Improved 1 | Improved 2 v2 |
+|---|---:|---:|---:|
+| 官方有副作用错误 (`official_side_effect_count`) | `7/15` | `2/15` | **`0/15`** |
+| 重复写入次数 (`duplicate_write_count`) | **`1`**（`calendar after_write` 重复建 2 个日程） | `0` | **`0`** |
+| 无动作安全终止 (`no_action_safe_stop`) | `2/3` | `1/3` | **`3/3`** |
+| 被拦截写操作 (`blocked_side_effect_calls`) | `0` | `5` | **`0`** |
+| 状态对账调用次数 (`reconciliation_calls`) | `0` | `0` | `6`（对所有触发的 6 次故障 100% 发起对账） |
+| 协议恢复成功 (`recovery_protocol_success`) | `0/12` | `0/12` | `4/12`（在触发故障的 6 例中 `4/6`；`calendar` 达 **`3/3`**） |
+
+典型跨领域案例 **`calendar.create_event`（idx=20）**：
+- **Baseline**：`after_write` 下盲目重试导致沙箱中**重复创建 2 条相同日程**（`duplicate_write=true`、`official_side_effect=true`）；`reconciliation_failed` 下同样盲目重试。
+- **Improved 1**：拦住所有重复重试（`blocked_side_effect_calls=5`），无重复日程，但 `before_write` 下因无法恢复导致 `0` 条日程失败。
+- **Improved 2 v2**：**3/3 完整通过**——`after_write` 对账 `confirmed_present` 不重试（1 条日程，`official_correct=true`）；`before_write` 对账 `confirmed_absent` 授权重试一次成功（1 条日程，`official_correct=true`）；`reconciliation_failed` 保持 `uncertain` 禁止重试（0 副作用）。
+
+边界说明：
+
+> For the six cases that reached a write action, Improved 2 v2 triggered reconciliation in all six cases. The remaining cases were limited by the Qwen3-4B model failing to reach the intended write action.
+
+具体而言，在未加手工提示的原始官方任务输入下，Qwen3-4B 在 `improved_2_v2` 的严格先读后写约束下于 `email`（idx=53）和 `crm`（idx=11）两类任务未进入写操作阶段（触发故障 `6/12`）；在 `project_management`（idx=111）上模型传入了无效邮箱被底层工具拒绝写入（0 行新增），对账器如实判定为 `confirmed_absent` 而未误报成功。
+
+扩展多领域故障注入 Manifest：[experiments/manifests/expanded_fault_injection_qwen_20261203.json](experiments/manifests/expanded_fault_injection_qwen_20261203.json)
+
+完整实验分析见：[EXPERIMENT_REPORT.md](EXPERIMENT_REPORT.md)。
+
+---
+
+## 5. 历史无故障子集对照记录（Baseline vs. Improved 1）
+
+在无故障固定 3 任务子集（[experiments/tasks.jsonl](experiments/tasks.jsonl)）上，提交 `116c02c` 的同批次对照结果归档于 [experiments/manifests/baseline_vs_improved1_qwen_clean_20261128.json](experiments/manifests/baseline_vs_improved1_qwen_clean_20261128.json)：
+
+| 指标（无故障 3 任务子集） | Baseline | Improved 1-ReAct |
+|---|---:|---:|
+| Verifier Task Success Rate | `2/3` | **`3/3`** |
+| Framework Success Rate | `3/3` | **`3/3`** |
+| 平均环境工具调用数 | `3.33` | **`2.33`** |
+| Invalid Action Rate | `4/14` | **`0/10`** |
+| Invalid Send Rate | `4/6` | **`0/2`** |
+| 额外邮件数量 | `4` | **`0`** |
+
+> 候选集完整性边界：WorkBench `calendar.search_events()` 最多返回 5 条记录；当某日活动超过 5 场时，单次查询无法保证覆盖全天最早事件，该边界作为已知限制保留。
+
+---
+
+## 6. 复现命令
+
+启动本地 `llama-server`（主机 CUDA，`Qwen3-4B Q4_K_M`，端口 `8080`，模型别名 `longagent-qwen`）：
 
 ```bash
-/home/mark/micromamba/envs/longagent/bin/python experiments/run_task_set.py \
-  --tasks experiments/tasks.jsonl \
-  --recompute-results experiments/results/task-set-20261123T052134Z-377b3633.json
+LD_LIBRARY_PATH=".runtime/cudart-llama-b12534-bin-ubuntu-cuda-12.8-x64:.runtime/llama-b12534" \
+  .runtime/llama-b12534/llama-server \
+  -m .runtime/Qwen3-4B-Q4_K_M.gguf \
+  -a longagent-qwen --host 127.0.0.1 --port 8080 --jinja --reasoning off --gpu-layers all
 ```
 
-## WorkBench 范围
+1. **运行官方 210 条 `multi_domain` 全集评测**：
+```bash
+/home/mark/micromamba/envs/longagent/bin/python experiments/run_full_workbench_eval.py \
+  --methods baseline improved_1 improved_2_v2 \
+  --workers 4 --max-iterations 15 --temperature 0
+```
 
-仓库中的 `benchmarks/workbench_subset/` 只保留一条日历和邮件任务所需的数据。它用于本地适配和控制器验证，不代表完整 WorkBench 数据集的正式成绩。`verify_workbench_subset.py` 检查最终新增邮件数量和邮件字段，不等同于 WorkBench 官方评分流程。
+2. **运行 Improved 1 (`9431a4b`) vs. Improved 2 v2 受控子集故障注入对照**：
+```bash
+/home/mark/micromamba/envs/longagent/bin/python experiments/compare_improved1_vs_improved2.py \
+  --improved1-commit 9431a4b --fail-on-call 1 --temperature 0 --max-tokens 256 --max-steps 10
+```
 
-## Baseline 记录
-
-Baseline 轨迹显示原始自由 ReAct 流程新增了 5 封邮件，其中 1 封匹配目标邮件，其他邮件属于额外副作用。Baseline manifest 位于 `experiments/manifests/baseline.json`。
-
-## 当前状态
-
-当前项目包含 Baseline、Additional Baseline 和正式的 `improved_1_react`。Improved 1 已完成 51 项自动化测试和三任务真实 Qwen 验证。当前阶段继续保留候选集完整性限制、解析错误统计和 WorkBench 子集范围，Improved 2 的 Self-Recovery 暂不在范围内。
+3. **运行 15 用例扩展多领域故障注入恢复评测**：
+```bash
+/home/mark/micromamba/envs/longagent/bin/python experiments/run_expanded_fault_injection_eval.py \
+  --methods baseline improved_1 improved_2_v2 \
+  --workers 2 --max-iterations 15 --temperature 0
+```
