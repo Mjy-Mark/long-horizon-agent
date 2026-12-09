@@ -1,0 +1,38 @@
+{
+  "baseline": {
+    "old_error_counts": {
+      "Agent stopped due to iteration limit or time limit.": 4,
+      "InternalServerError: Error code: 500 - Context size has been exceeded.": 4
+    },
+    "new_error_counts": {
+      "Agent stopped due to iteration limit or time limit.": 5
+    }
+  },
+  "improved_1": {
+    "old_error_counts": {
+      "Agent stopped due to iteration limit or time limit.": 7,
+      "InternalServerError: Error code: 500 - Context size has been exceeded.": 8
+    },
+    "new_error_counts": {
+      "Agent stopped due to iteration limit or time limit.": 6
+    }
+  },
+  "improved_2_v2": {
+    "old_error_counts": {
+      "Agent stopped due to iteration limit or time limit.": 3,
+      "InternalServerError: Error code: 500 - Context size has been exceeded.": 12
+    },
+    "new_error_counts": {
+      "Agent stopped due to iteration limit or time limit.": 6
+    }
+  },
+  "improved_3": {
+    "old_error_counts": {
+      "Agent stopped due to iteration limit or time limit.": 15,
+      "InternalServerError: Error code: 500 - Context size has been exceeded.": 12
+    },
+    "new_error_counts": {
+      "Agent stopped due to iteration limit or time limit.": 16
+    }
+  }
+}

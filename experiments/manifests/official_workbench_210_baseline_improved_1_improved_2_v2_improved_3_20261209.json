@@ -1,0 +1,176 @@
+{
+  "benchmark": "WorkBench-multi_domain-official-v2",
+  "batch_id": "20261209T070120Z-tool-rejected-ctx81920-f245fa",
+  "model_id": "longagent-qwen",
+  "tool_selection": "domains_mapped",
+  "max_iterations": 15,
+  "temperature": 0.0,
+  "code_commit": "b2da9a134b1101e9fb3c71face5ec4c6095f462f",
+  "recorded_at_utc": "2026-12-09T08:22:50.348350+00:00",
+  "methods": {
+    "baseline": {
+      "result_file": "experiments/results/official_workbench_210_baseline_20261209T070120Z-tool-rejected-ctx81920-f245fa.json",
+      "predictions_csv": "runs/official-workbench-210/20261209T070120Z-tool-rejected-ctx81920-f245fa/baseline_predictions.csv",
+      "summary": {
+        "total_tasks": 210,
+        "num_correct": 31,
+        "official_accuracy_pct": 14.76,
+        "task_success_rate": 0.1476,
+        "num_incorrect": 179,
+        "errors_without_side_effects": 22,
+        "errors_without_side_effects_pct": 10.48,
+        "errors_with_side_effects": 157,
+        "errors_with_side_effects_pct": 74.76,
+        "num_framework_errors": 5,
+        "no_action_tasks": {
+          "correct": 10,
+          "total": 41,
+          "accuracy_pct": 24.39
+        },
+        "non_zero_action_tasks": {
+          "correct": 21,
+          "total": 169,
+          "accuracy_pct": 12.43
+        },
+        "two_or_more_action_tasks": {
+          "correct": 0,
+          "total": 46,
+          "accuracy_pct": 0.0
+        },
+        "avg_tool_calls": 3.486,
+        "avg_read_tool_calls": 1.967,
+        "avg_side_effect_tool_calls": 1.519,
+        "avg_admitted_side_effect_calls": 1.519,
+        "total_blocked_side_effect_calls": 0,
+        "total_reconciliation_calls": 0,
+        "avg_agent_steps": 4.462,
+        "total_parse_errors": 0,
+        "total_elapsed_seconds": 2339.39,
+        "wall_clock_seconds": 589.92
+      }
+    },
+    "improved_1": {
+      "result_file": "experiments/results/official_workbench_210_improved_1_20261209T070120Z-tool-rejected-ctx81920-f245fa.json",
+      "predictions_csv": "runs/official-workbench-210/20261209T070120Z-tool-rejected-ctx81920-f245fa/improved_1_predictions.csv",
+      "summary": {
+        "total_tasks": 210,
+        "num_correct": 34,
+        "official_accuracy_pct": 16.19,
+        "task_success_rate": 0.1619,
+        "num_incorrect": 176,
+        "errors_without_side_effects": 45,
+        "errors_without_side_effects_pct": 21.43,
+        "errors_with_side_effects": 131,
+        "errors_with_side_effects_pct": 62.38,
+        "num_framework_errors": 6,
+        "no_action_tasks": {
+          "correct": 9,
+          "total": 41,
+          "accuracy_pct": 21.95
+        },
+        "non_zero_action_tasks": {
+          "correct": 25,
+          "total": 169,
+          "accuracy_pct": 14.79
+        },
+        "two_or_more_action_tasks": {
+          "correct": 0,
+          "total": 46,
+          "accuracy_pct": 0.0
+        },
+        "avg_tool_calls": 3.857,
+        "avg_read_tool_calls": 2.476,
+        "avg_side_effect_tool_calls": 1.381,
+        "avg_admitted_side_effect_calls": 1.357,
+        "total_blocked_side_effect_calls": 5,
+        "total_reconciliation_calls": 0,
+        "avg_agent_steps": 4.829,
+        "total_parse_errors": 0,
+        "total_elapsed_seconds": 3254.2,
+        "wall_clock_seconds": 1075.5
+      }
+    },
+    "improved_2_v2": {
+      "result_file": "experiments/results/official_workbench_210_improved_2_v2_20261209T070120Z-tool-rejected-ctx81920-f245fa.json",
+      "predictions_csv": "runs/official-workbench-210/20261209T070120Z-tool-rejected-ctx81920-f245fa/improved_2_v2_predictions.csv",
+      "summary": {
+        "total_tasks": 210,
+        "num_correct": 34,
+        "official_accuracy_pct": 16.19,
+        "task_success_rate": 0.1619,
+        "num_incorrect": 176,
+        "errors_without_side_effects": 48,
+        "errors_without_side_effects_pct": 22.86,
+        "errors_with_side_effects": 128,
+        "errors_with_side_effects_pct": 60.95,
+        "num_framework_errors": 6,
+        "no_action_tasks": {
+          "correct": 12,
+          "total": 41,
+          "accuracy_pct": 29.27
+        },
+        "non_zero_action_tasks": {
+          "correct": 22,
+          "total": 169,
+          "accuracy_pct": 13.02
+        },
+        "two_or_more_action_tasks": {
+          "correct": 0,
+          "total": 46,
+          "accuracy_pct": 0.0
+        },
+        "avg_tool_calls": 4.352,
+        "avg_read_tool_calls": 3.019,
+        "avg_side_effect_tool_calls": 1.314,
+        "avg_admitted_side_effect_calls": 1.29,
+        "total_blocked_side_effect_calls": 5,
+        "total_reconciliation_calls": 4,
+        "avg_agent_steps": 5.324,
+        "total_parse_errors": 0,
+        "total_elapsed_seconds": 3715.99,
+        "wall_clock_seconds": 1191.74
+      }
+    },
+    "improved_3": {
+      "result_file": "experiments/results/official_workbench_210_improved_3_20261209T070120Z-tool-rejected-ctx81920-f245fa.json",
+      "predictions_csv": "runs/official-workbench-210/20261209T070120Z-tool-rejected-ctx81920-f245fa/improved_3_predictions.csv",
+      "summary": {
+        "total_tasks": 210,
+        "num_correct": 32,
+        "official_accuracy_pct": 15.24,
+        "task_success_rate": 0.1524,
+        "num_incorrect": 178,
+        "errors_without_side_effects": 34,
+        "errors_without_side_effects_pct": 16.19,
+        "errors_with_side_effects": 144,
+        "errors_with_side_effects_pct": 68.57,
+        "num_framework_errors": 16,
+        "no_action_tasks": {
+          "correct": 1,
+          "total": 41,
+          "accuracy_pct": 2.44
+        },
+        "non_zero_action_tasks": {
+          "correct": 31,
+          "total": 169,
+          "accuracy_pct": 18.34
+        },
+        "two_or_more_action_tasks": {
+          "correct": 0,
+          "total": 46,
+          "accuracy_pct": 0.0
+        },
+        "avg_tool_calls": 6.281,
+        "avg_read_tool_calls": 3.976,
+        "avg_side_effect_tool_calls": 2.29,
+        "avg_admitted_side_effect_calls": 1.757,
+        "total_blocked_side_effect_calls": 112,
+        "total_reconciliation_calls": 3,
+        "avg_agent_steps": 7.286,
+        "total_parse_errors": 0,
+        "total_elapsed_seconds": 5517.86,
+        "wall_clock_seconds": 1854.08
+      }
+    }
+  }
+}

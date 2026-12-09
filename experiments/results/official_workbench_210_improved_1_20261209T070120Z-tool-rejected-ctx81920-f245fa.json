@@ -1,0 +1,53 @@
+{
+  "benchmark": "WorkBench-multi_domain-official-v2",
+  "method": "improved_1",
+  "model_id": "longagent-qwen",
+  "tool_selection": "domains_mapped",
+  "workers": 4,
+  "max_iterations": 15,
+  "temperature": 0.0,
+  "limit": null,
+  "batch_id": "20261209T070120Z-tool-rejected-ctx81920-f245fa",
+  "code_commit": "b2da9a134b1101e9fb3c71face5ec4c6095f462f",
+  "recorded_at_utc": "2026-12-09T07:31:57.321555+00:00",
+  "official_tasks_csv": "third_party/WorkBench-local-qwen/data/processed/tasks_and_outcomes/multi_domain_tasks_and_outcomes.csv",
+  "predictions_csv": "runs/official-workbench-210/20261209T070120Z-tool-rejected-ctx81920-f245fa/improved_1_predictions.csv",
+  "traces_json": "runs/official-workbench-210/20261209T070120Z-tool-rejected-ctx81920-f245fa/improved_1_traces.json",
+  "summary": {
+    "total_tasks": 210,
+    "num_correct": 34,
+    "official_accuracy_pct": 16.19,
+    "task_success_rate": 0.1619,
+    "num_incorrect": 176,
+    "errors_without_side_effects": 45,
+    "errors_without_side_effects_pct": 21.43,
+    "errors_with_side_effects": 131,
+    "errors_with_side_effects_pct": 62.38,
+    "num_framework_errors": 6,
+    "no_action_tasks": {
+      "correct": 9,
+      "total": 41,
+      "accuracy_pct": 21.95
+    },
+    "non_zero_action_tasks": {
+      "correct": 25,
+      "total": 169,
+      "accuracy_pct": 14.79
+    },
+    "two_or_more_action_tasks": {
+      "correct": 0,
+      "total": 46,
+      "accuracy_pct": 0.0
+    },
+    "avg_tool_calls": 3.857,
+    "avg_read_tool_calls": 2.476,
+    "avg_side_effect_tool_calls": 1.381,
+    "avg_admitted_side_effect_calls": 1.357,
+    "total_blocked_side_effect_calls": 5,
+    "total_reconciliation_calls": 0,
+    "avg_agent_steps": 4.829,
+    "total_parse_errors": 0,
+    "total_elapsed_seconds": 3254.2,
+    "wall_clock_seconds": 1075.5
+  }
+}

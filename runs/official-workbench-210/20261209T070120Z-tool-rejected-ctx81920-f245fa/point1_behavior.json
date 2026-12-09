@@ -1,0 +1,35 @@
+{
+  "baseline": {
+    "rejected_calls_by_tool": {},
+    "new_rejection_phrase_hits": {},
+    "rejected_tasks": 0,
+    "correct_rejected_tasks": 0
+  },
+  "improved_1": {
+    "rejected_calls_by_tool": {
+      "email.send_email": 8,
+      "project_management.create_task": 66
+    },
+    "new_rejection_phrase_hits": {},
+    "rejected_tasks": 71,
+    "correct_rejected_tasks": 3
+  },
+  "improved_2_v2": {
+    "rejected_calls_by_tool": {
+      "email.send_email": 7,
+      "project_management.create_task": 63,
+      "customer_relationship_manager.delete_customer": 1
+    },
+    "new_rejection_phrase_hits": {},
+    "rejected_tasks": 69,
+    "correct_rejected_tasks": 1
+  },
+  "improved_3": {
+    "rejected_calls_by_tool": {
+      "project_management.create_task": 2
+    },
+    "new_rejection_phrase_hits": {},
+    "rejected_tasks": 2,
+    "correct_rejected_tasks": 0
+  }
+}

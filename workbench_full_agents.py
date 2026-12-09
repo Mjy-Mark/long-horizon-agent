@@ -167,6 +167,9 @@ _APP_REJECTION_PATTERNS = (
     "no event found",
     "no email found",
     "no task found",
+    "missing task details",
+    "please provide all required fields",
+    "must be one of ",
 )
 
 
@@ -591,7 +594,7 @@ class PendingSideEffect:
     arguments: dict[str, Any]
     fingerprint: str
     before_snapshot: dict[str, list[dict[str, Any]]]
-    status: str = "attempted"  # attempted | uncertain | confirmed | failed
+    status: str = "attempted"  # attempted | uncertain | confirmed | rejected | failed
     side_effect_status: str = "not_started"
     retry_authorized: bool = False
     retry_used: bool = False
@@ -763,6 +766,18 @@ class GenericSideEffectMonitor:
     def has_uncertain_actions(self) -> bool:
         return any(p.status == "uncertain" for p in self.pending_by_id.values())
 
+    def has_reconcilable_actions(self) -> bool:
+        """Return True only when an uncertain action still requires reconciliation."""
+        return any(
+            p.status == "uncertain"
+            and not p.retry_authorized
+            and not any(
+                h.get("status") == "reconciliation_failed"
+                for h in p.reconciliation_history
+            )
+            for p in self.pending_by_id.values()
+        )
+
     def has_failed_actions(self) -> bool:
         return any(p.status == "failed" for p in self.pending_by_id.values())
 
@@ -868,6 +883,18 @@ class GenericSideEffectMonitor:
                     "action_already_completed",
                     {"action_id": existing.action_id},
                 ), False
+            if existing.status == "rejected":
+                return self._block(
+                    tool_name,
+                    "action_already_rejected",
+                    {
+                        "action_id": existing.action_id,
+                        "hint": (
+                            "Previous call with identical arguments was rejected by the tool. "
+                            "Fix the invalid argument(s) before calling again."
+                        ),
+                    },
+                ), False
             if not self.enable_recovery:
                 return self._block(
                     tool_name,
@@ -952,18 +979,18 @@ class GenericSideEffectMonitor:
 
         # Tool returned normally without exception.
         raw_text = str(raw_result)
+        lowered = raw_text.lower()
+        if any(pat in lowered for pat in _APP_REJECTION_PATTERNS):
+            pending.status = "rejected"
+            pending.side_effect_status = "confirmed_absent"
+            pending.retry_authorized = False
+            return {
+                "ok": False,
+                "code": "tool_rejected",
+                "action_id": pending.action_id,
+                "result": raw_text,
+            }, True
         if self.fact_store is not None:
-            lowered = raw_text.lower()
-            if any(pat in lowered for pat in _APP_REJECTION_PATTERNS):
-                pending.status = "rejected"
-                pending.side_effect_status = "confirmed_absent"
-                pending.retry_authorized = False
-                return {
-                    "ok": False,
-                    "code": "tool_rejected",
-                    "action_id": pending.action_id,
-                    "result": raw_text,
-                }, True
             self.fact_store.ingest_write_observation(raw_text)
 
         pending.status = "confirmed"
@@ -1314,6 +1341,8 @@ def run_full_workbench_task(
 
     route = resolve_route(model_name)
     tools_schema, original_by_sanitized = _sanitized_tool_schemas(tools)
+    base_tools_schema = list(tools_schema)
+    reconcile_schema = _reconcile_tool_schema()
     tool_map = {t.name: t for t in tools}
     has_read_tools = any(t.name not in SIDE_EFFECT_TOOL_SPECS for t in tools)
     available_write_tools = {t.name for t in tools if t.name in SIDE_EFFECT_TOOL_SPECS}
@@ -1360,7 +1389,6 @@ def run_full_workbench_task(
             )
 
         if enable_recovery:
-            tools_schema = list(tools_schema) + [_reconcile_tool_schema()]
             original_by_sanitized = dict(original_by_sanitized)
             original_by_sanitized["reconcile_action_state"] = "reconcile_action_state"
 
@@ -1421,9 +1449,29 @@ def run_full_workbench_task(
             error = AGENT_STOPPED_MESSAGE
             break
 
-        response, step_parse_errors = _call_structured_safe(
-            route, system_prompt, messages, tools_schema, temperature
-        )
+        step_tools_schema = base_tools_schema
+        if (
+            monitor is not None
+            and monitor.enable_recovery
+            and monitor.has_reconcilable_actions()
+        ):
+            step_tools_schema = base_tools_schema + [reconcile_schema]
+        try:
+            response, step_parse_errors = _call_structured_safe(
+                route, system_prompt, messages, step_tools_schema, temperature
+            )
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            output = AGENT_STOPPED_MESSAGE
+            trace_steps.append(
+                {
+                    "step": step_idx,
+                    "action": "llm_error",
+                    "action_input": {},
+                    "observation": error,
+                }
+            )
+            break
         parse_error_count += step_parse_errors
 
         for tc in response["tool_calls"]:

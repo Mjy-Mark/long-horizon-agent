@@ -1,0 +1,296 @@
+diff --git a/tests/test_workbench_full_agents.py b/tests/test_workbench_full_agents.py
+index faf0bd7..7ac1dbd 100644
+--- a/tests/test_workbench_full_agents.py
++++ b/tests/test_workbench_full_agents.py
+@@ -1,6 +1,8 @@
++import json
+ import os
+ import unittest
+ from pathlib import Path
++from unittest.mock import Mock, patch
+ 
+ from workbench_full_agents import (
+     GenericSideEffectMonitor,
+@@ -9,6 +11,7 @@ from workbench_full_agents import (
+     SubgoalStateTracker,
+     VerifiedFactStore,
+     ensure_workbench_on_path,
++    run_full_workbench_task,
+     snapshot_tool_state,
+ )
+ 
+@@ -134,6 +137,202 @@ class TestWorkbenchFullAgents(unittest.TestCase):
+         self.assertFalse(admitted2)
+         self.assertEqual(obs2["reason"], "action_already_completed")
+ 
++    def test_rejected_arguments_are_blocked_until_corrected_for_all_monitors(self):
++        from src.tools import project_management
++        from src.tools.state import get_state, reset_state
++
++        for method in ("improved_1", "improved_2_v2", "improved_3"):
++            with self.subTest(method=method):
++                reset_state()
++                valid_email = str(get_state().project_tasks.iloc[0]["assigned_to_email"])
++                fact_store = (
++                    VerifiedFactStore(f"unknown@atlas.com {valid_email}")
++                    if method == "improved_3" else None
++                )
++                monitor = GenericSideEffectMonitor(
++                    enable_recovery=method != "improved_1",
++                    fact_store=fact_store,
++                )
++                monitor.record_read()
++                args = {
++                    "task_name": "Application rejection regression",
++                    "assigned_to_email": "unknown@atlas.com",
++                    "list_name": "Backlog",
++                    "due_date": "2023-12-08",
++                    "board": "Front end",
++                }
++                before = snapshot_tool_state(get_state())
++                tool_fn = Mock(side_effect=lambda: project_management.create_task(**args))
++
++                rejected, admitted = monitor.execute_side_effect(
++                    tool_name="project_management.create_task",
++                    arguments=args,
++                    tool_fn=tool_fn,
++                    state_provider=get_state,
++                )
++                self.assertTrue(admitted)
++                self.assertFalse(rejected["ok"])
++                self.assertEqual(rejected["code"], "tool_rejected")
++                self.assertEqual(snapshot_tool_state(get_state()), before)
++                pending = monitor.pending_by_id[rejected["action_id"]]
++                self.assertEqual(pending.status, "rejected")
++                self.assertEqual(pending.side_effect_status, "confirmed_absent")
++                self.assertFalse(pending.retry_authorized)
++                self.assertFalse(monitor.has_uncertain_actions())
++                self.assertFalse(monitor.has_failed_actions())
++
++                repeated, admitted_repeat = monitor.execute_side_effect(
++                    tool_name="project_management.create_task",
++                    arguments=args,
++                    tool_fn=tool_fn,
++                    state_provider=get_state,
++                )
++                self.assertFalse(admitted_repeat)
++                self.assertEqual(repeated["reason"], "action_already_rejected")
++                self.assertEqual(repeated["action_id"], rejected["action_id"])
++                self.assertIn("Fix the invalid argument(s)", repeated["hint"])
++                tool_fn.assert_called_once_with()
++
++                corrected_args = {**args, "assigned_to_email": valid_email}
++                corrected, admitted_corrected = monitor.execute_side_effect(
++                    tool_name="project_management.create_task",
++                    arguments=corrected_args,
++                    tool_fn=lambda: project_management.create_task(**corrected_args),
++                    state_provider=get_state,
++                )
++                self.assertTrue(admitted_corrected)
++                self.assertTrue(corrected["ok"])
++                self.assertNotEqual(corrected["action_id"], rejected["action_id"])
++                self.assertEqual(len(get_state().project_tasks), len(before["project_tasks"]) + 1)
++                self.assertEqual(monitor.reconciliation_calls, 0)
++                self.assertFalse(monitor.has_uncertain_actions())
++                self.assertFalse(monitor.has_failed_actions())
++
++    def test_new_application_rejections_leave_state_unchanged(self):
++        from src.tools import analytics, customer_relationship_manager
++        from src.tools.state import get_state
++
++        plot_args = {
++            "time_min": "2023-11-01",
++            "time_max": "2023-11-30",
++            "value_to_plot": "total_visits",
++            "plot_type": "line",
++        }
++        cases = [
++            (
++                customer_relationship_manager.add_customer,
++                {"customer_name": "Regression lead"},
++                "Please provide all required fields",
++            ),
++            (analytics.create_plot, {**plot_args, "value_to_plot": "unknown"}, "Value to plot must be one of"),
++            (analytics.create_plot, {**plot_args, "plot_type": "unknown"}, "Plot type must be one of"),
++        ]
++        for tool, args, expected_message in cases:
++            with self.subTest(tool=tool.name, rejection=expected_message):
++                monitor = GenericSideEffectMonitor(enable_recovery=True)
++                monitor.record_read()
++                before = snapshot_tool_state(get_state())
++                result, admitted = monitor.execute_side_effect(
++                    tool_name=tool.name,
++                    arguments=args,
++                    tool_fn=lambda: tool(**args),
++                    state_provider=get_state,
++                )
++                self.assertTrue(admitted)
++                self.assertFalse(result["ok"])
++                self.assertEqual(result["code"], "tool_rejected")
++                self.assertIn(expected_message, result["result"])
++                self.assertEqual(snapshot_tool_state(get_state()), before)
++
++    def test_upstream_missing_task_details_is_rejected_without_ingesting_facts(self):
++        from src.tools import project_management
++        from src.tools.state import get_state
++
++        # Simulate an upstream application rejection after local argument validation.
++        raw_rejection = project_management.create_task()
++        self.assertEqual(raw_rejection, "Missing task details.")
++        fact_store = VerifiedFactStore("leila.azizi@atlas.com")
++        with patch.object(fact_store, "ingest_write_observation") as ingest:
++            monitor = GenericSideEffectMonitor(enable_recovery=True, fact_store=fact_store)
++            monitor.record_read()
++            result, admitted = monitor.execute_side_effect(
++                tool_name="project_management.create_task",
++                arguments={
++                    "task_name": "Regression task",
++                    "assigned_to_email": "leila.azizi@atlas.com",
++                    "list_name": "Backlog",
++                    "due_date": "2023-12-08",
++                    "board": "Front end",
++                },
++                tool_fn=lambda: raw_rejection,
++                state_provider=get_state,
++            )
++            self.assertTrue(admitted)
++            self.assertEqual(result["code"], "tool_rejected")
++            ingest.assert_not_called()
++
++    def test_rejected_calls_remain_in_replay_and_correction_can_finish(self):
++        from src.tools import analytics
++        from src.tools.state import get_state, reset_state
++
++        bad_args = {
++            "time_min": "2023-11-01",
++            "time_max": "2023-11-30",
++            "value_to_plot": "unknown",
++            "plot_type": "line",
++        }
++        good_args = {**bad_args, "value_to_plot": "total_visits"}
++        plan = {
++            "goal": "Create an analytics plot",
++            "is_conditional": False,
++            "subgoals": [{
++                "id": "sg_plot",
++                "kind": "write",
++                "tool_hint": "analytics.create_plot",
++                "description": "Create the requested plot",
++                "depends_on": [],
++            }],
++        }
++        for method in ("improved_1", "improved_2_v2", "improved_3"):
++            with self.subTest(method=method):
++                reset_state()
++                initial_plot_count = len(get_state().plots_data)
++                responses = [
++                    ({"content": "", "tool_calls": [{
++                        "id": f"call_{i}",
++                        "name": "analytics.create_plot",
++                        "arguments": args,
++                    }]}, 0)
++                    for i, args in enumerate((bad_args, bad_args, good_args), 1)
++                ]
++                responses.append(({"content": "Done", "tool_calls": []}, 0))
++                with (
++                    patch("workbench_full_agents._generate_general_plan", return_value=plan),
++                    patch("workbench_full_agents._generate_dynamic_subgoal_plan", return_value=plan),
++                    patch("workbench_full_agents._call_structured_safe", side_effect=responses),
++                ):
++                    trace = run_full_workbench_task(
++                        method=method,
++                        model_name="longagent-qwen",
++                        tools=[analytics.create_plot],
++                        task="Create a total visits line plot for November 2023.",
++                        datetime_prefix="",
++                        max_iterations=4,
++                    )
++                observations = [json.loads(step["observation"]) for step in trace["steps"][:3]]
++                self.assertEqual(observations[0]["code"], "tool_rejected")
++                self.assertEqual(observations[1]["reason"], "action_already_rejected")
++                self.assertTrue(observations[2]["ok"])
++                self.assertTrue(trace["framework_success"])
++                self.assertEqual(trace["blocked_side_effect_calls"], 1)
++                self.assertEqual(trace["admitted_side_effect_calls"], 2)
++                self.assertEqual(trace["reconciliation_calls"], 0)
++                self.assertEqual(len(trace["function_calls"]), 2)
++                self.assertEqual(trace["function_calls"], trace["mutating_function_calls"])
++                self.assertIn("unknown", trace["function_calls"][0])
++                self.assertIn("total_visits", trace["function_calls"][1])
++                self.assertEqual(len(get_state().plots_data), initial_plot_count + 1)
++
+     def test_recovery_before_write_after_write_and_reconciliation_failure(self):
+         from src.tools import calendar, project_management
+         from src.tools.state import get_state, reset_state
+diff --git a/workbench_full_agents.py b/workbench_full_agents.py
+index 21043fe..0670171 100644
+--- a/workbench_full_agents.py
++++ b/workbench_full_agents.py
+@@ -167,6 +167,9 @@ _APP_REJECTION_PATTERNS = (
+     "no event found",
+     "no email found",
+     "no task found",
++    "missing task details",
++    "please provide all required fields",
++    "must be one of ",
+ )
+ 
+ 
+@@ -591,7 +594,7 @@ class PendingSideEffect:
+     arguments: dict[str, Any]
+     fingerprint: str
+     before_snapshot: dict[str, list[dict[str, Any]]]
+-    status: str = "attempted"  # attempted | uncertain | confirmed | failed
++    status: str = "attempted"  # attempted | uncertain | confirmed | rejected | failed
+     side_effect_status: str = "not_started"
+     retry_authorized: bool = False
+     retry_used: bool = False
+@@ -868,6 +871,18 @@ class GenericSideEffectMonitor:
+                     "action_already_completed",
+                     {"action_id": existing.action_id},
+                 ), False
++            if existing.status == "rejected":
++                return self._block(
++                    tool_name,
++                    "action_already_rejected",
++                    {
++                        "action_id": existing.action_id,
++                        "hint": (
++                            "Previous call with identical arguments was rejected by the tool. "
++                            "Fix the invalid argument(s) before calling again."
++                        ),
++                    },
++                ), False
+             if not self.enable_recovery:
+                 return self._block(
+                     tool_name,
+@@ -952,18 +967,18 @@ class GenericSideEffectMonitor:
+ 
+         # Tool returned normally without exception.
+         raw_text = str(raw_result)
++        lowered = raw_text.lower()
++        if any(pat in lowered for pat in _APP_REJECTION_PATTERNS):
++            pending.status = "rejected"
++            pending.side_effect_status = "confirmed_absent"
++            pending.retry_authorized = False
++            return {
++                "ok": False,
++                "code": "tool_rejected",
++                "action_id": pending.action_id,
++                "result": raw_text,
++            }, True
+         if self.fact_store is not None:
+-            lowered = raw_text.lower()
+-            if any(pat in lowered for pat in _APP_REJECTION_PATTERNS):
+-                pending.status = "rejected"
+-                pending.side_effect_status = "confirmed_absent"
+-                pending.retry_authorized = False
+-                return {
+-                    "ok": False,
+-                    "code": "tool_rejected",
+-                    "action_id": pending.action_id,
+-                    "result": raw_text,
+-                }, True
+             self.fact_store.ingest_write_observation(raw_text)
+ 
+         pending.status = "confirmed"

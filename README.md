@@ -19,8 +19,8 @@
 | **Additional Baseline** | `Structured Planner + Deterministic Executor + Task Memory + Execution Monitor`（归档保留） | [workbench_planner_agent.py](workbench_planner_agent.py) |
 | **Improved 1** | **Planner-Guided ReAct + Task Memory + Progress/Execution Monitor**：先由无工具 Planner 输出结构化计划，再由 ReAct 收集事实后执行；Python 层执行只读前置检查、候选完整性/参数校验与 SHA-256 指纹去重，发生发送/写异常后保守阻断不重试 | 冻结提交 `9431a4b`（子集）、[workbench_full_agents.py](workbench_full_agents.py)（完整 27 工具） |
 | **Improved 2 v1** | 在 Improved 1 基础上引入 `StateReconciler` + `RecoveryManager` + `reconcile_send_state` / `reconcile_action_state` 工具与受控单次重试（仅在 `confirmed_absent` 且 `retry_authorized=true` 时允许至多一次重试；`confirmed_present` 禁止重试；`reconciliation_failed` 保持 `uncertain` 安全终止） | 冻结提交 `db12402`、[recovery_manager.py](recovery_manager.py) |
-| **Improved 2 v2（推荐）** | 在 Improved 2 v1 恢复机制保持不变的前提下，在系统 Prompt 中加入两条显式恢复终止规则（`confirmed_absent` 后直接执行一次受控重试不重复对账；`ok=true` / `confirmed_present` / `send_already_completed` 后立即结束不再调用写操作） | 冻结提交 `295f80f`、[workbench_react_planner_agent.py](workbench_react_planner_agent.py)、[workbench_full_agents.py](workbench_full_agents.py) |
-| **Improved 3（多模块探索版）** | 在 Improved 2 v2 上联合叠加动态子目标规划与追踪（`SubgoalStateTracker`）、实体验证事实账本（`VerifiedFactStore`）及完成度门控（Completion Gate）；作为探索对照保留，不作为默认推荐版本 | [workbench_full_agents.py](workbench_full_agents.py) |
+| **Improved 2 v2（最新主线 / 推荐）** | 在 Improved 2 v1 恢复机制保持不变的前提下，在系统 Prompt 中加入两条显式恢复终止规则（`confirmed_absent` 后直接执行一次受控重试不重复对账；`ok=true` / `confirmed_present` / `send_already_completed` 后立即结束不再调用写操作） | 冻结提交 `295f80f`、[workbench_react_planner_agent.py](workbench_react_planner_agent.py)、[workbench_full_agents.py](workbench_full_agents.py) |
+| **Improved 3（已放弃 / 历史归档）** | 曾在 Improved 2 v2 上联合叠加动态子目标规划与追踪（`SubgoalStateTracker`）、实体验证事实账本（`VerifiedFactStore`）及完成度门控（Completion Gate）；因引入行动偏置且加重系统级副作用错误，已明确放弃，仅保留历史对照数据，后续迭代全部直接基于 **Improved 2 v2** 推进 | [workbench_full_agents.py](workbench_full_agents.py) |
 
 ```text
 Structured Planner (no tools)
@@ -77,7 +77,7 @@ Guarded Side-Effect Execution (fingerprint reservation + pre-action state snapsh
 
 四份预测 CSV 与 Manifest 均通过官方原版脚本 `third_party/WorkBench-local-qwen/scripts/evals/calculate_metrics_for_single_file.py` 逐位交叉核验一致。
 
-| 官方指标（210 条 `multi_domain`） | Baseline | Improved 1 | Improved 2 v2（推荐） | Improved 3（多模块探索版） |
+| 官方指标（210 条 `multi_domain`） | Baseline | Improved 1 | Improved 2 v2（最新主线） | Improved 3（已放弃 / 历史归档） |
 |---|---:|---:|---:|---:|
 | **Official Accuracy (Task Success Rate)** | `14.29%` (`30/210`) | `15.71%` (`33/210`) | **`15.71%` (`33/210`)** | `15.24%` (`32/210`) |
 | **Errors WITH unwanted side effects** | `72.86%` (`153/210`) | `60.95%` (`128/210`) | **`58.57%` (`123/210`)** | `62.38%` (`131/210`) |
@@ -91,10 +91,10 @@ Guarded Side-Effect Execution (fingerprint reservation + pre-action state snapsh
 | 被 Monitor 拦截的写操作次数 | `0` | `2` | `6` | `97`（94 次未锚定/前置 + 3 次重复） |
 
 ### 官方全集核心结论
-1. **Improved 2 v2 是当前综合最优的推荐版本**：有副作用错误率从 Baseline 的 `72.86%`（`153/210`）单调下降至 Improved 1 的 `60.95%`（`128/210`）与 Improved 2 v2 的 **`58.57%`（`123/210`，`-14.29 pp`，净减少 30 例）**，同时 Official Accuracy 保持最高 **`15.71%`（`33/210`）**。
-2. **Improved 3（多模块联合探索实验）揭示局部改善与系统级安全的权衡**：
+1. **Improved 2 v2 是当前唯一活跃的最新主线版本**：有副作用错误率从 Baseline 的 `72.86%`（`153/210`）单调下降至 Improved 1 的 `60.95%`（`128/210`）与 Improved 2 v2 的 **`58.57%`（`123/210`，`-14.29 pp`，净减少 30 例）**，同时 Official Accuracy 保持最高 **`15.71%`（`33/210`）**。
+2. **Improved 3（已放弃的历史多模块探索）**：
    - **局部收益**：Monitor 共拦截 97 次写操作（含 78 次未锚定邮箱、6 次未锚定实体 ID、10 次未查日历的空闲预约与 3 次重复操作），使官方评分项 `Wrong email, with side effects` 从 `32.86%` / `24.29%` **降至 `0.00%`（`0/210`）**，非零动作任务准确率从 `14.79%` 提升至 **`17.75%`（`30/169`，`+5` 条）**。
-   - **系统级退化与待验证假设**：41 条 `no_action` 任务正确率从 `8/41` 降至 `2/41`，总有副作用错误率升至 `62.38%`（`131/210`）。轨迹分析显示 `completion_nudged=0` 且 `is_conditional=True` 均未触发门控误推，因此“每步注入 `[Subgoal Progress] pending=[write:...]` 对 4B 模型产生行动偏置（Action Bias）”与“假邮箱纠偏后暴露出下游日期算错写入”是当前有证据支持的归因假设；由于 Improved 3 同时引入了多个组件，严格因果仍待后续 `Grounding Only` 单变量独立消融进一步验证。
+   - **系统级退化与弃用原因**：41 条 `no_action` 任务正确率从 `8/41` 降至 `2/41`，总有副作用错误率升至 `62.38%`（`131/210`）。轨迹分析显示 `completion_nudged=0` 且 `is_conditional=True` 均未触发门控误推，因此“每步注入 `[Subgoal Progress] pending=[write:...]` 对 4B 模型产生行动偏置（Action Bias）”与“假邮箱纠偏后暴露出下游日期算错写入”是当前有证据支持的归因假设；基于上述退化表现，项目已正式放弃 Improved 3 分支，仅保留其结果作为历史归档对照；后续改进全部直接围绕 **Improved 2 v2** 的具体失败根因展开。
 3. **当前多动作任务与长程能力边界**：在 46 条需要 `>=2` 个动作的跨领域任务上，四种方法在冻结 `Qwen3-4B` 上均为 `0/46`。这既反映本地 4B 模型在日期换算、空闲时段区间计算与多跳推理上的难度，也说明当前进度追踪与显式条件门控仍有进一步演进空间。
 
 归档 Manifest：[experiments/manifests/official_workbench_210_all_methods_20261203.json](experiments/manifests/official_workbench_210_all_methods_20261203.json)

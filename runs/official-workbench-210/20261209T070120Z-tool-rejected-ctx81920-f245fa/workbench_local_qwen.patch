@@ -1,0 +1,43 @@
+diff --git a/src/evals/agent.py b/src/evals/agent.py
+index 7535781..1927c37 100644
+--- a/src/evals/agent.py
++++ b/src/evals/agent.py
+@@ -66,6 +66,7 @@ _PROVIDER_BASE_URLS = {
+     "anthropic": "https://api.anthropic.com/v1",
+     "google": "https://generativelanguage.googleapis.com/v1beta/openai",
+     "openrouter": _OPENROUTER_BASE_URL,
++    "local": "http://127.0.0.1:8080/v1",
+ }
+ 
+ _PROVIDER_API_KEY_ENV = {
+@@ -73,6 +74,7 @@ _PROVIDER_API_KEY_ENV = {
+     "anthropic": "ANTHROPIC_API_KEY",
+     "google": "GEMINI_API_KEY",
+     "openrouter": "OPENROUTER_API_KEY",
++    "local": "LOCAL_API_KEY",
+ }
+ 
+ # Per-syscall httpx timeout — note this is the max idle gap between bytes,
+@@ -300,6 +302,7 @@ MODEL_REGISTRY: dict[str, ModelConfig] = {
+     "gemini-2.5-flash": ModelConfig("google/gemini-2.5-flash", True, "google"),
+     "gemini-3.1-flash-lite": ModelConfig("google/gemini-3.1-flash-lite-preview", True, "google"),
+     "qwen-3.5-flash": ModelConfig("qwen/qwen3.5-flash-02-23", True, "openrouter"),
++    "longagent-qwen": ModelConfig("longagent-qwen", True, "local"),
+     "deepseek-v4-pro": ModelConfig("deepseek/deepseek-v4-pro", True, "openrouter"),
+     "kimi-k2.6": ModelConfig("moonshotai/kimi-k2.6", True, "openrouter"),
+     "glm-4.6": ModelConfig("z-ai/glm-4.6", True, "openrouter"),
+@@ -339,6 +342,14 @@ def resolve_route(model_name: str) -> Route:
+     if model_name not in MODEL_REGISTRY:
+         raise ValueError(f"Unknown model: {model_name}. Must be one of {list(MODEL_REGISTRY.keys())}")
+     config = MODEL_REGISTRY[model_name]
++    if config.provider == "local":
++        return Route(
++            config.model_id,
++            _PROVIDER_BASE_URLS["local"],
++            os.environ.get(_PROVIDER_API_KEY_ENV["local"], "local"),
++            "local",
++            config.supports_temperature,
++        )
+     if config.provider != "openrouter":
+         direct_key = os.environ.get(_PROVIDER_API_KEY_ENV[config.provider])
+         if direct_key:

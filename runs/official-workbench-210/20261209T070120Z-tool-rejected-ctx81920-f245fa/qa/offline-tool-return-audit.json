@@ -1,0 +1,614 @@
+{
+  "summary": {
+    "tools_covered": 14,
+    "rejection_cases": 41,
+    "success_cases": 14,
+    "unmatched_rejections": 0,
+    "success_conflicts": 0
+  },
+  "records": [
+    {
+      "tool": "calendar.create_event",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Event name not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "calendar.create_event",
+      "expected": "rejected",
+      "arguments": {
+        "event_name": "Audit"
+      },
+      "result": "Participant email not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "calendar.create_event",
+      "expected": "rejected",
+      "arguments": {
+        "event_name": "Audit",
+        "participant_email": "leila.azizi@atlas.com"
+      },
+      "result": "Event start not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "calendar.create_event",
+      "expected": "rejected",
+      "arguments": {
+        "event_name": "Audit meeting",
+        "participant_email": "leila.azizi@atlas.com",
+        "event_start": "2023-12-01 10:00:00"
+      },
+      "result": "Event duration not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "calendar.create_event",
+      "expected": "success",
+      "arguments": {
+        "event_name": "Audit meeting",
+        "participant_email": "leila.azizi@atlas.com",
+        "event_start": "2023-12-01 10:00:00",
+        "duration": "30"
+      },
+      "result": "00000300"
+    },
+    {
+      "tool": "calendar.delete_event",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Event ID not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "calendar.delete_event",
+      "expected": "rejected",
+      "arguments": {
+        "event_id": "99999999"
+      },
+      "result": "Event not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "calendar.delete_event",
+      "expected": "success",
+      "arguments": {
+        "event_id": "00000013"
+      },
+      "result": "Event deleted successfully."
+    },
+    {
+      "tool": "calendar.update_event",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Event ID, field, or new value not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "calendar.update_event",
+      "expected": "rejected",
+      "arguments": {
+        "event_id": "99999999",
+        "field": "event_name",
+        "new_value": "Audit"
+      },
+      "result": "Event not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "calendar.update_event",
+      "expected": "success",
+      "arguments": {
+        "event_id": "00000013",
+        "field": "event_name",
+        "new_value": "Audit"
+      },
+      "result": "Event updated successfully."
+    },
+    {
+      "tool": "email.send_email",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Recipient, subject, or body not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "email.send_email",
+      "expected": "rejected",
+      "arguments": {
+        "recipient": "bad-address",
+        "subject": "Audit",
+        "body": "Regression check"
+      },
+      "result": "Invalid recipient email address.",
+      "matched": [
+        "invalid "
+      ]
+    },
+    {
+      "tool": "email.send_email",
+      "expected": "success",
+      "arguments": {
+        "recipient": "leila.azizi@atlas.com",
+        "subject": "Audit",
+        "body": "Regression check"
+      },
+      "result": "Email sent successfully."
+    },
+    {
+      "tool": "email.delete_email",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Email ID not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "email.delete_email",
+      "expected": "rejected",
+      "arguments": {
+        "email_id": "99999999"
+      },
+      "result": "Email not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "email.delete_email",
+      "expected": "success",
+      "arguments": {
+        "email_id": "00000373"
+      },
+      "result": "Email deleted successfully."
+    },
+    {
+      "tool": "email.forward_email",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Email ID or recipient not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "email.forward_email",
+      "expected": "rejected",
+      "arguments": {
+        "email_id": "99999999",
+        "recipient": "leila.azizi@atlas.com"
+      },
+      "result": "Email not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "email.forward_email",
+      "expected": "rejected",
+      "arguments": {
+        "email_id": "00000373",
+        "recipient": "bad-address"
+      },
+      "result": "Invalid recipient email address.",
+      "matched": [
+        "invalid "
+      ]
+    },
+    {
+      "tool": "email.forward_email",
+      "expected": "success",
+      "arguments": {
+        "email_id": "00000373",
+        "recipient": "leila.azizi@atlas.com"
+      },
+      "result": "Email forwarded successfully."
+    },
+    {
+      "tool": "email.reply_email",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Email ID or body not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "email.reply_email",
+      "expected": "rejected",
+      "arguments": {
+        "email_id": "99999999",
+        "body": "Audit"
+      },
+      "result": "Email not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "email.reply_email",
+      "expected": "success",
+      "arguments": {
+        "email_id": "00000373",
+        "body": "Audit reply"
+      },
+      "result": "Email replied successfully."
+    },
+    {
+      "tool": "analytics.create_plot",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Start date not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "analytics.create_plot",
+      "expected": "rejected",
+      "arguments": {
+        "time_min": "2023-11-01"
+      },
+      "result": "End date not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "analytics.create_plot",
+      "expected": "rejected",
+      "arguments": {
+        "time_min": "2023-11-01",
+        "time_max": "2023-11-30",
+        "value_to_plot": "unknown",
+        "plot_type": "line"
+      },
+      "result": "Value to plot must be one of 'total_visits', 'session_duration_seconds', 'user_engaged', 'visits_direct', 'visits_referral', 'visits_search_engine', 'visits_social_media'",
+      "matched": [
+        "must be one of "
+      ]
+    },
+    {
+      "tool": "analytics.create_plot",
+      "expected": "rejected",
+      "arguments": {
+        "time_min": "2023-11-01",
+        "time_max": "2023-11-30",
+        "value_to_plot": "total_visits",
+        "plot_type": "unknown"
+      },
+      "result": "Plot type must be one of 'bar', 'line', 'scatter', 'histogram'",
+      "matched": [
+        "must be one of "
+      ]
+    },
+    {
+      "tool": "analytics.create_plot",
+      "expected": "success",
+      "arguments": {
+        "time_min": "2023-11-01",
+        "time_max": "2023-11-30",
+        "value_to_plot": "total_visits",
+        "plot_type": "line"
+      },
+      "result": "plots/2023-11-01_2023-11-30_total_visits_line.png"
+    },
+    {
+      "tool": "project_management.create_task",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Missing task details.",
+      "matched": [
+        "missing task details"
+      ]
+    },
+    {
+      "tool": "project_management.create_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_name": "Audit task",
+        "assigned_to_email": "unknown@atlas.com",
+        "list_name": "Backlog",
+        "due_date": "2023-12-08",
+        "board": "Front end"
+      },
+      "result": "Assignee email not valid. Please choose from the list of team members.",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "project_management.create_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_name": "Audit task",
+        "assigned_to_email": "leila.azizi@atlas.com",
+        "list_name": "unknown",
+        "due_date": "2023-12-08",
+        "board": "Front end"
+      },
+      "result": "List not valid. Please choose from: 'Backlog', 'In Progress', 'In Review', 'Completed'.",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "project_management.create_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_name": "Audit task",
+        "assigned_to_email": "leila.azizi@atlas.com",
+        "list_name": "Backlog",
+        "due_date": "2023-12-08",
+        "board": "unknown"
+      },
+      "result": "Board not valid. Please choose from: 'Back end', 'Front end', 'Design'.",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "project_management.create_task",
+      "expected": "success",
+      "arguments": {
+        "task_name": "Audit task",
+        "assigned_to_email": "leila.azizi@atlas.com",
+        "list_name": "Backlog",
+        "due_date": "2023-12-08",
+        "board": "Front end"
+      },
+      "result": "00000300"
+    },
+    {
+      "tool": "project_management.delete_task",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Task ID not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "project_management.delete_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_id": "99999999"
+      },
+      "result": "Task not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "project_management.delete_task",
+      "expected": "success",
+      "arguments": {
+        "task_id": "00000149"
+      },
+      "result": "Task deleted successfully."
+    },
+    {
+      "tool": "project_management.update_task",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Task ID, field, or new value not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "project_management.update_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_id": "00000149",
+        "field": "board",
+        "new_value": "unknown"
+      },
+      "result": "Board not valid. Please choose from: 'Back end', 'Front end', 'Design'.",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "project_management.update_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_id": "00000149",
+        "field": "list_name",
+        "new_value": "unknown"
+      },
+      "result": "List not valid. Please choose from: 'Backlog', 'In Progress', 'In Review', 'Completed'.",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "project_management.update_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_id": "00000149",
+        "field": "assigned_to_email",
+        "new_value": "unknown@atlas.com"
+      },
+      "result": "Assignee email not valid. Please choose from the list of team members.",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "project_management.update_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_id": "99999999",
+        "field": "task_name",
+        "new_value": "Audit"
+      },
+      "result": "Task not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "project_management.update_task",
+      "expected": "rejected",
+      "arguments": {
+        "task_id": "00000149",
+        "field": "unknown",
+        "new_value": "Audit"
+      },
+      "result": "Field not valid.",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "project_management.update_task",
+      "expected": "success",
+      "arguments": {
+        "task_id": "00000149",
+        "field": "task_name",
+        "new_value": "Audit"
+      },
+      "result": "Task updated successfully."
+    },
+    {
+      "tool": "customer_relationship_manager.add_customer",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Please provide all required fields: customer_name, assigned_to_email, status.",
+      "matched": [
+        "please provide all required fields"
+      ]
+    },
+    {
+      "tool": "customer_relationship_manager.add_customer",
+      "expected": "success",
+      "arguments": {
+        "customer_name": "Audit lead",
+        "assigned_to_email": "leila.azizi@atlas.com",
+        "status": "Lead"
+      },
+      "result": "00000200"
+    },
+    {
+      "tool": "customer_relationship_manager.delete_customer",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Customer ID not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "customer_relationship_manager.delete_customer",
+      "expected": "rejected",
+      "arguments": {
+        "customer_id": "99999999"
+      },
+      "result": "Customer not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "customer_relationship_manager.delete_customer",
+      "expected": "success",
+      "arguments": {
+        "customer_id": "00000189"
+      },
+      "result": "Customer deleted successfully."
+    },
+    {
+      "tool": "customer_relationship_manager.update_customer",
+      "expected": "rejected",
+      "arguments": {},
+      "result": "Customer ID, field, or new value not provided.",
+      "matched": [
+        "not provided"
+      ]
+    },
+    {
+      "tool": "customer_relationship_manager.update_customer",
+      "expected": "rejected",
+      "arguments": {
+        "customer_id": "00000189",
+        "field": "status",
+        "new_value": "unknown"
+      },
+      "result": "Status not valid. Please choose from: 'Qualified', 'Won', 'Lost', 'Lead', 'Proposal'",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "customer_relationship_manager.update_customer",
+      "expected": "rejected",
+      "arguments": {
+        "customer_id": "00000189",
+        "field": "product_interest",
+        "new_value": "unknown"
+      },
+      "result": "Product interest not valid. Please choose from: 'Software', 'Hardware', 'Services', 'Consulting', 'Training'",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "customer_relationship_manager.update_customer",
+      "expected": "rejected",
+      "arguments": {
+        "customer_id": "99999999",
+        "field": "customer_name",
+        "new_value": "Audit"
+      },
+      "result": "Customer not found.",
+      "matched": [
+        "not found"
+      ]
+    },
+    {
+      "tool": "customer_relationship_manager.update_customer",
+      "expected": "rejected",
+      "arguments": {
+        "customer_id": "00000189",
+        "field": "unknown",
+        "new_value": "Audit"
+      },
+      "result": "Field not valid. Please choose from: 'customer_name', 'assigned_to_email', 'customer_email', 'customer_phone', 'last_contact_date', 'product_interest', 'status', 'notes', 'follow_up_by'",
+      "matched": [
+        "not valid"
+      ]
+    },
+    {
+      "tool": "customer_relationship_manager.update_customer",
+      "expected": "success",
+      "arguments": {
+        "customer_id": "00000189",
+        "field": "customer_name",
+        "new_value": "Audit"
+      },
+      "result": "Customer updated successfully."
+    }
+  ]
+}

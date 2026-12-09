@@ -1,0 +1,5 @@
+baseline {"num_correct": 31, "errors_with_side_effects": 157, "errors_without_side_effects": 22, "tool_rejected_calls": 0, "blocked_identical_rejected_calls": 0}
+improved_1 {"num_correct": 34, "errors_with_side_effects": 131, "errors_without_side_effects": 45, "tool_rejected_calls": 74, "blocked_identical_rejected_calls": 0}
+improved_2_v2 {"num_correct": 34, "errors_with_side_effects": 128, "errors_without_side_effects": 48, "tool_rejected_calls": 71, "blocked_identical_rejected_calls": 0}
+improved_3 {"num_correct": 32, "errors_with_side_effects": 144, "errors_without_side_effects": 34, "tool_rejected_calls": 2, "blocked_identical_rejected_calls": 1}
+Verified manifest: /home/mark/mydata/ws/long-horizon-agent/experiments/manifests/official_workbench_210_tool_rejected_20261209T070120Z-tool-rejected-ctx81920-f245fa.json

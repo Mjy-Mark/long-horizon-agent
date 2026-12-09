@@ -1,0 +1,42 @@
+[baseline] Progress: 20/210 (22.8s elapsed)
+[baseline] Progress: 40/210 (42.9s elapsed)
+[baseline] Progress: 60/210 (54.8s elapsed)
+[baseline] Progress: 80/210 (72.0s elapsed)
+[baseline] Progress: 100/210 (94.2s elapsed)
+[baseline] Progress: 120/210 (127.0s elapsed)
+[baseline] Progress: 140/210 (180.3s elapsed)
+[baseline] Progress: 160/210 (214.3s elapsed)
+Traceback (most recent call last):
+  File "/home/mark/mydata/ws/long-horizon-agent/experiments/run_full_workbench_eval.py", line 308, in evaluate_method
+    for fut in as_completed(futures):
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/mark/micromamba/envs/longagent/lib/python3.12/concurrent/futures/_base.py", line 243, in as_completed
+    waiter.event.wait(wait_timeout)
+  File "/home/mark/micromamba/envs/longagent/lib/python3.12/threading.py", line 655, in wait
+    signaled = self._cond.wait(timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/mark/micromamba/envs/longagent/lib/python3.12/threading.py", line 355, in wait
+    waiter.acquire()
+KeyboardInterrupt
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/mark/mydata/ws/long-horizon-agent/experiments/run_full_workbench_eval.py", line 461, in <module>
+    main()
+  File "/home/mark/mydata/ws/long-horizon-agent/experiments/run_full_workbench_eval.py", line 407, in main
+    payload, result_path, _ = evaluate_method(
+                              ^^^^^^^^^^^^^^^^
+  File "/home/mark/mydata/ws/long-horizon-agent/experiments/run_full_workbench_eval.py", line 293, in evaluate_method
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/mark/micromamba/envs/longagent/lib/python3.12/concurrent/futures/_base.py", line 647, in __exit__
+    self.shutdown(wait=True)
+  File "/home/mark/micromamba/envs/longagent/lib/python3.12/concurrent/futures/thread.py", line 239, in shutdown
+    t.join()
+  File "/home/mark/micromamba/envs/longagent/lib/python3.12/threading.py", line 1149, in join
+    self._wait_for_tstate_lock()
+  File "/home/mark/micromamba/envs/longagent/lib/python3.12/threading.py", line 1169, in _wait_for_tstate_lock
+    if lock.acquire(block, timeout):
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt
