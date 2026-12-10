@@ -10,7 +10,12 @@ from workbench_full_agents import (
     MultiToolFaultInjector,
     SubgoalStateTracker,
     VerifiedFactStore,
+    _build_branched_plan_response_format,
+    _extract_exclusive_branch_tools,
     _format_calendar_observation_feedback,
+    _format_crm_pagination_feedback,
+    _generate_general_plan,
+    _has_shared_exclusive_email_branch,
     ensure_workbench_on_path,
     resolve_task_tools,
     run_full_workbench_task,
@@ -995,6 +1000,595 @@ class TestWorkbenchFullAgents(unittest.TestCase):
             self.assertNotIn("[Subgoal Progress]", message["content"])
             if index != 1:
                 self.assertNotIn("[Schedule Summary", message["content"])
+
+
+    def test_extract_exclusive_branch_tools_handles_disjoint_shared_and_non_exclusive_plans(self):
+        plan = {
+            "mutually_exclusive_branches": True,
+            "if_condition_true_tools": ["project_management.create_task"],
+            "if_condition_false_tools": ["email.send_email"],
+        }
+        self.assertEqual(_extract_exclusive_branch_tools(plan),
+                         ({"project_management.create_task"}, {"email.send_email"}))
+        self.assertEqual(_extract_exclusive_branch_tools({
+            **plan, "if_condition_true_tools": ["calendar_create_event", "email.send_email"],
+        }), ({"calendar.create_event"}, set()))
+        for override in (
+            {"mutually_exclusive_branches": False},
+            {"mutually_exclusive_branches": "false"},
+            {"if_condition_false_tools": []},
+            {"if_condition_true_tools": []},
+            {"if_condition_true_tools": ["email.send_email"]},
+            {"if_condition_true_tools": "project_management.create_task"},
+        ):
+            with self.subTest(override=override):
+                self.assertIsNone(_extract_exclusive_branch_tools({**plan, **override}))
+        self.assertIsNone(_extract_exclusive_branch_tools(None))
+        # Shared tools stay available on either side of an exclusive tool.
+        monitor = GenericSideEffectMonitor(
+            require_read_before_write=False,
+            exclusive_branch_tools=({"calendar.create_event"}, set()),
+        )
+        monitor._commit_branch_for_tool("email.send_email")
+        self.assertIsNone(monitor.committed_branch)
+        monitor._commit_branch_for_tool("calendar.create_event")
+        self.assertIsNone(monitor._branch_for_tool("email.send_email"))
+
+    def test_monitor_exclusive_branch_lock_blocks_opposite_branch_after_commit(self):
+        from src.tools import email, project_management
+        from src.tools.state import get_state, reset_state
+
+        task_args = {
+            "task_name": "Follow up", "assigned_to_email": "kofi.mensah@atlas.com",
+            "list_name": "Backlog", "due_date": "2023-12-08", "board": "Front end",
+        }
+        email_args = {"recipient": "kofi.mensah@atlas.com", "subject": "Hi", "body": "Test"}
+        for phase in ("blocked", "rejected", "normal", "after_write", "before_write"):
+            with self.subTest(phase=phase):
+                reset_state()
+                before_emails = len(get_state().emails)
+                before_tasks = len(get_state().project_tasks)
+                monitor = GenericSideEffectMonitor(
+                    enable_recovery=True,
+                    exclusive_branch_tools=({"project_management.create_task"}, {"email.send_email"}),
+                )
+                monitor.record_read()
+                args = dict(task_args)
+                if phase == "blocked":
+                    args["task_name"] = ""
+                elif phase == "rejected":
+                    args["board"] = "Unknown"
+                injector = MultiToolFaultInjector(
+                    failure_phase=phase if phase.endswith("_write") else None,
+                    target_tool="project_management.create_task",
+                )
+                result, admitted = monitor.execute_side_effect(
+                    tool_name="project_management.create_task", arguments=args,
+                    tool_fn=lambda: injector.invoke(
+                        "project_management.create_task", lambda: project_management.create_task(**args)
+                    ), state_provider=get_state,
+                )
+                if phase in {"after_write", "before_write"}:
+                    self.assertEqual(result["code"], "action_outcome_unknown")
+                    self.assertIsNone(monitor.committed_branch)
+                    reconciliation = monitor.reconcile_action_state(result["action_id"], get_state)
+                    expected = "confirmed_present" if phase == "after_write" else "confirmed_absent"
+                    self.assertEqual(reconciliation["reconciliation"]["status"], expected)
+                    if phase == "before_write":
+                        self.assertIsNone(monitor.committed_branch)
+                        result, admitted = monitor.execute_side_effect(
+                            tool_name="project_management.create_task", arguments=args,
+                            tool_fn=lambda: project_management.create_task(**args), state_provider=get_state,
+                        )
+                        self.assertTrue(admitted)
+                        self.assertTrue(result["ok"])
+                committed = phase not in {"blocked", "rejected"}
+                if not committed:
+                    self.assertEqual(result["code"], "blocked" if phase == "blocked" else "tool_rejected")
+                self.assertEqual(monitor.committed_branch, "true" if committed else None)
+                email_tool = Mock(side_effect=lambda: email.send_email(**email_args))
+                result, admitted = monitor.execute_side_effect(
+                    tool_name="email.send_email", arguments=email_args,
+                    tool_fn=email_tool, state_provider=get_state,
+                )
+                self.assertEqual(admitted, not committed)
+                if committed:
+                    self.assertEqual(result["reason"], "mutually_exclusive_branch_already_taken")
+                    email_tool.assert_not_called()
+                else:
+                    self.assertTrue(result["ok"])
+                    self.assertEqual(monitor.committed_branch, "false")
+                self.assertEqual(len(get_state().emails), before_emails + int(not committed))
+                self.assertEqual(len(get_state().project_tasks), before_tasks + int(committed))
+
+    def test_format_crm_pagination_feedback_only_triggers_at_page_cap(self):
+        for observation in (json.dumps([{}] * 4), "[]", "not JSON", "{}", "null"):
+            with self.subTest(observation=observation):
+                self.assertIsNone(_format_crm_pagination_feedback(observation))
+        feedback = _format_crm_pagination_feedback(json.dumps([{}] * 5))
+        self.assertIn("re-run customer_relationship_manager.search_customers", feedback)
+        self.assertIn("exact task criteria", feedback)
+        self.assertIn("fewer than 5", feedback)
+        mixed = json.dumps([{"status": "Lead"}, {"status": "Won"}])
+        feedback = _format_crm_pagination_feedback(mixed)
+        self.assertIn("[CRM Result Summary]", feedback)
+        self.assertIn("Lead=1, Won=1", feedback)
+        self.assertIsNone(_format_crm_pagination_feedback(mixed, arguments={"status": "Lead"}))
+
+    def test_run_full_workbench_task_v2_crm_batch_reminder_and_branch_lock(self):
+        from src.tools import customer_relationship_manager as crm
+        from src.tools.state import get_state, reset_state
+
+        def scripted_run(method, tools, task, plan, calls):
+            captured = {}
+
+            def fake_llm(route, system_prompt, messages, tools_schema, temperature):
+                captured["prompt"] = system_prompt
+                captured["messages"] = json.loads(json.dumps(messages))
+                index = sum(m["role"] == "assistant" for m in messages)
+                if index == len(calls):
+                    return {"content": "Done.", "tool_calls": []}, 0
+                name, args = calls[index]
+                return {"content": "", "tool_calls": [{"id": f"c{index}", "name": name, "arguments": args}]}, 0
+
+            with (
+                patch("src.evals.agent.resolve_route", return_value=object()),
+                patch("workbench_full_agents._generate_general_plan", return_value=plan) as planner,
+                patch("workbench_full_agents._generate_dynamic_subgoal_plan") as dynamic_planner,
+                patch("workbench_full_agents.SubgoalStateTracker") as tracker,
+                patch("workbench_full_agents._call_structured_safe", side_effect=fake_llm),
+            ):
+                result = run_full_workbench_task(
+                    method=method, model_name="fake-model", tools=tools, task=task,
+                    datetime_prefix="Today's date is Thursday, 2023-11-30.",
+                )
+            self.assertEqual(planner.call_args.kwargs["use_branched_schema"], method == "improved_2_v2")
+            dynamic_planner.assert_not_called()
+            tracker.assert_not_called()
+            self.assertIsNone(result["subgoal_state"])
+            return result, [m for m in captured["messages"] if m["role"] == "tool"], captured["prompt"]
+
+        search_args = {"status": "Lead", "assigned_to_email": "nadia.moreau@atlas.com"}
+        raw_page = crm.search_customers(**search_args)
+        page = json.loads(raw_page)
+        self.assertEqual(len(page), 5)
+        before_count = len(get_state().crm_data)
+        calls = [("customer_relationship_manager_search_customers", search_args)]
+        calls += [("customer_relationship_manager_delete_customer", {"customer_id": row["customer_id"]}) for row in page]
+        calls += [("customer_relationship_manager_search_customers", search_args)]
+        result, messages, _ = scripted_run(
+            "improved_2_v2", resolve_task_tools(["crm"]),
+            "Delete all leads assigned to nadia.moreau@atlas.com", {}, calls,
+        )
+        self.assertIn("per-call cap of 5", messages[0]["content"])
+        self.assertIn("modified all 5 customers", messages[5]["content"])
+        self.assertNotIn("Note:", messages[6]["content"])
+        self.assertLess(len(json.loads(result["steps"][6]["observation"])), 5)
+        self.assertEqual(result["steps"][0]["observation"], raw_page)
+        self.assertTrue(all("Note:" not in step["observation"] for step in result["steps"]))
+        self.assertTrue(all("[Subgoal Progress]" not in message["content"] for message in messages))
+        self.assertEqual(len(get_state().crm_data), before_count - 5)
+
+        plan = {
+            "goal": "Create a task or send an email", "read_steps": [], "condition_to_check": "tasks exist",
+            "mutually_exclusive_branches": True,
+            "if_condition_true_tools": ["project_management.create_task"],
+            "if_condition_false_tools": ["email.send_email"],
+        }
+        calls = [
+            ("project_management_search_tasks", {"assigned_to_email": "kofi.mensah@atlas.com"}),
+            ("project_management_create_task", {
+                "task_name": "Follow up", "assigned_to_email": "kofi.mensah@atlas.com",
+                "list_name": "Backlog", "due_date": "2023-12-08", "board": "Front end",
+            }),
+            ("email_send_email", {"recipient": "kofi.mensah@atlas.com", "subject": "Hi", "body": "Test"}),
+        ]
+        for method in ("improved_2_v2", "improved_1"):
+            with self.subTest(method=method):
+                reset_state()
+                before_emails = len(get_state().emails)
+                result, _, prompt = scripted_run(
+                    method, resolve_task_tools(["project_management", "email"]),
+                    "Check kofi.mensah@atlas.com's tasks; create a task if needed, otherwise send an email.",
+                    plan, calls,
+                )
+                self.assertTrue(result["framework_success"])
+                expected_blocks = int(method == "improved_2_v2")
+                self.assertEqual(result["blocked_side_effect_calls"], expected_blocks)
+                self.assertEqual(len(get_state().emails), before_emails + 1 - expected_blocks)
+                guidance = prompt.split("Structured Plan:")[0]
+                if expected_blocks:
+                    self.assertEqual(result["monitor_decisions"][-1]["reason"], "mutually_exclusive_branch_already_taken")
+                    self.assertIn("if_condition_true_tools and if_condition_false_tools", guidance)
+                else:
+                    self.assertNotIn("if_condition_true_tools", guidance)
+
+        # Exercise the real planner request construction and safe fallback offline.
+        route = Mock(api_key="fake", base_url="http://fake", model_id="fake", supports_temperature=True)
+        response = Mock()
+        response.choices = [Mock(message=Mock(content="not JSON"))]
+        for branched in (False, True):
+            with (
+                self.subTest(planner_schema=branched),
+                patch("src.evals.agent._get_openai_client", return_value=object()),
+                patch("src.evals.agent._create_with_deadline", return_value=response) as create,
+            ):
+                fallback = _generate_general_plan(
+                    route, "Choose an action", resolve_task_tools(["email"]), "Runtime date",
+                    use_branched_schema=branched,
+                )
+                kwargs = create.call_args.kwargs
+                self.assertEqual(kwargs["max_tokens"], 400 if branched else 300)
+                self.assertEqual(kwargs["response_format"]["json_schema"]["name"],
+                                 "WorkBenchBranchedPlan" if branched else "WorkBenchGeneralPlan")
+                if branched:
+                    self.assertIs(fallback["mutually_exclusive_branches"], False)
+                    self.assertEqual(fallback["if_condition_false_tools"], [])
+                else:
+                    self.assertIn("expected_write_tools", fallback)
+
+
+    def test_build_branched_plan_response_format_constrains_write_tool_enums(self):
+        write_tools = ["email.send_email", "customer_relationship_manager.delete_customer"]
+        response_format = _build_branched_plan_response_format(write_tools)
+        props = response_format["json_schema"]["schema"]["properties"]
+        for branch in ("if_condition_true_tools", "if_condition_false_tools"):
+            self.assertEqual(props[branch]["items"]["enum"], write_tools)
+            self.assertNotIn("customer_relationship_manager.search_customers", props[branch]["items"]["enum"])
+        props["if_condition_true_tools"]["items"]["enum"].append("changed")
+        self.assertEqual(props["if_condition_false_tools"]["items"]["enum"], write_tools)
+        self.assertEqual(len(write_tools), 2)
+        empty = _build_branched_plan_response_format([])["json_schema"]["schema"]["properties"]
+        for branch in ("if_condition_true_tools", "if_condition_false_tools"):
+            self.assertNotIn("enum", empty[branch]["items"])
+        self.assertEqual(_build_branched_plan_response_format(write_tools)["json_schema"]["schema"]["properties"]
+                         ["if_condition_true_tools"]["items"]["enum"], write_tools)
+
+    def test_monitor_blocks_crm_non_lead_status_mismatch_from_observations(self):
+        from src.tools import customer_relationship_manager as crm
+        from src.tools.state import get_state
+
+        facts = VerifiedFactStore()
+        facts.ingest_read_observation("customer_relationship_manager.search_customers", json.dumps([
+            {"customer_id": "00000084", "status": "Qualified"},
+            {"customer_id": "00000133", "status": "Lead"},
+        ]))
+        for observation in ("not JSON", "{}", "[]", '[null, {}, {"customer_id":"missing_status"}]'):
+            facts.ingest_read_observation("customer_relationship_manager.search_customers", observation)
+        self.assertEqual(facts.verified_customer_statuses,
+                         {"00000084": "Qualified", "00000133": "Lead"})
+        monitor = GenericSideEffectMonitor(fact_store=facts, required_crm_target_status="Lead")
+        monitor.record_read()
+        before_count = len(get_state().crm_data)
+        for tool_name, arguments in (
+            ("customer_relationship_manager.delete_customer", {"customer_id": "00000084"}),
+            ("customer_relationship_manager.update_customer", {"customer_id": "00000084", "field": "notes", "new_value": "Changed"}),
+        ):
+            with self.subTest(tool_name=tool_name):
+                tool = Mock()
+                observation, admitted = monitor.execute_side_effect(
+                    tool_name=tool_name, arguments=arguments, tool_fn=tool, state_provider=get_state,
+                )
+                self.assertFalse(admitted)
+                self.assertEqual(observation["reason"], "customer_status_mismatch")
+                self.assertEqual(observation["observed_status"], "Qualified")
+                self.assertIn('status="Lead"', observation["hint"])
+                tool.assert_not_called()
+        update = {"customer_id": "00000084", "field": "status", "new_value": "Lead"}
+        observation, admitted = monitor.execute_side_effect(
+            tool_name="customer_relationship_manager.update_customer", arguments=update,
+            tool_fn=lambda: crm.update_customer(**update), state_provider=get_state,
+        )
+        self.assertTrue(admitted)
+        self.assertTrue(observation["ok"])
+        self.assertEqual(get_state().crm_data.loc[get_state().crm_data["customer_id"] == "00000084", "status"].iloc[0], "Lead")
+        observation, admitted = monitor.execute_side_effect(
+            tool_name="customer_relationship_manager.delete_customer", arguments={"customer_id": "00000133"},
+            tool_fn=lambda: crm.delete_customer("00000133"), state_provider=get_state,
+        )
+        self.assertTrue(admitted)
+        self.assertTrue(observation["ok"])
+        self.assertEqual(len(get_state().crm_data), before_count - 1)
+
+    def test_monitor_single_email_per_recipient_in_shared_exclusive_branch(self):
+        from src.tools import email
+        from src.tools.state import get_state, reset_state
+
+        plan = {
+            "mutually_exclusive_branches": True,
+            "if_condition_true_tools": ["calendar.create_event", "email.send_email"],
+            "if_condition_false_tools": ["email.send_email"],
+        }
+        self.assertTrue(_has_shared_exclusive_email_branch(plan))
+        for invalid in (None, {**plan, "mutually_exclusive_branches": False},
+                        {**plan, "if_condition_false_tools": []},
+                        {**plan, "if_condition_false_tools": ["calendar.create_event"]}):
+            self.assertFalse(_has_shared_exclusive_email_branch(invalid))
+        arguments = {"recipient": "kofi.mensah@atlas.com", "subject": "Branch one", "body": "First message"}
+        for phase in (None, "before_write", "after_write"):
+            with self.subTest(phase=phase):
+                reset_state()
+                before_count = len(get_state().emails)
+                monitor = GenericSideEffectMonitor(enable_recovery=True, single_email_per_recipient=True)
+                monitor.record_read()
+                injector = MultiToolFaultInjector(failure_phase=phase, target_tool="email.send_email")
+                observation, admitted = monitor.execute_side_effect(
+                    tool_name="email.send_email", arguments=arguments,
+                    tool_fn=lambda: injector.invoke("email.send_email", lambda: email.send_email(**arguments)),
+                    state_provider=get_state,
+                )
+                self.assertTrue(admitted)
+                if phase:
+                    self.assertEqual(observation["code"], "action_outcome_unknown")
+                    self.assertEqual(monitor._confirmed_email_recipients, set())
+                    result = monitor.reconcile_action_state(observation["action_id"], get_state)
+                    expected = "confirmed_absent" if phase == "before_write" else "confirmed_present"
+                    self.assertEqual(result["reconciliation"]["status"], expected)
+                    if phase == "before_write":
+                        self.assertEqual(monitor._confirmed_email_recipients, set())
+                        observation, admitted = monitor.execute_side_effect(
+                            tool_name="email.send_email", arguments=arguments,
+                            tool_fn=lambda: email.send_email(**arguments), state_provider=get_state,
+                        )
+                        self.assertTrue(admitted)
+                        self.assertTrue(observation["ok"])
+                self.assertEqual(len(get_state().emails), before_count + 1)
+                rejected_tool = Mock()
+                observation, admitted = monitor.execute_side_effect(
+                    tool_name="email.send_email",
+                    arguments={"recipient": " KOFI.MENSAH@ATLAS.COM ", "subject": "Opposite branch", "body": "Contradictory message"},
+                    tool_fn=rejected_tool, state_provider=get_state,
+                )
+                self.assertFalse(admitted)
+                self.assertEqual(observation["reason"], "exclusive_branch_email_already_sent")
+                rejected_tool.assert_not_called()
+                other = {**arguments, "recipient": "aisha.chen@atlas.com"}
+                observation, admitted = monitor.execute_side_effect(
+                    tool_name="email.send_email", arguments=other,
+                    tool_fn=lambda: email.send_email(**other), state_provider=get_state,
+                )
+                self.assertTrue(admitted)
+                self.assertTrue(observation["ok"])
+                self.assertEqual(len(get_state().emails), before_count + 2)
+
+        # Confirm that only the v2 factory enables this guard for a shared plan.
+        for method in ("improved_2_v2", "improved_1"):
+            with self.subTest(method=method):
+                reset_state()
+                before_count = len(get_state().emails)
+                responses = [
+                    ({"content": "", "tool_calls": [{"id": "read", "name": "email_search_emails", "arguments": {"query": "Kofi"}}]}, 0),
+                    ({"content": "", "tool_calls": [{"id": "one", "name": "email_send_email", "arguments": arguments}]}, 0),
+                    ({"content": "", "tool_calls": [{"id": "two", "name": "email_send_email", "arguments": {**arguments, "subject": "Second branch"}}]}, 0),
+                    ({"content": "Done.", "tool_calls": []}, 0),
+                ]
+                with (
+                    patch("src.evals.agent.resolve_route", return_value=object()),
+                    patch("workbench_full_agents._generate_general_plan", return_value=plan),
+                    patch("workbench_full_agents._call_structured_safe", side_effect=responses),
+                ):
+                    result = run_full_workbench_task(
+                        method=method, model_name="fake", tools=resolve_task_tools(["email"]),
+                        task="Email kofi.mensah@atlas.com using the matching alternative.", datetime_prefix="Runtime date",
+                    )
+                self.assertTrue(result["framework_success"])
+                self.assertIsNone(result["subgoal_state"])
+                self.assertEqual(result["blocked_side_effect_calls"], int(method == "improved_2_v2"))
+                self.assertEqual(len(get_state().emails), before_count + (1 if method == "improved_2_v2" else 2))
+
+
+    def test_monitor_blocks_redundant_reads_until_state_mutates(self):
+        from src.tools import customer_relationship_manager as crm, email, project_management
+        from src.tools.state import get_state, reset_state
+
+        query = {"status": "Lead", "assigned_to_email": "nadia.moreau@atlas.com"}
+        search = "customer_relationship_manager.search_customers"
+        monitor = GenericSideEffectMonitor(block_redundant_reads=True)
+        before = json.loads(crm.search_customers(**query))
+        self.assertIsNone(monitor.check_read_arguments(search, query))
+        monitor.record_read(search, query)
+        self.assertEqual(monitor.check_read_arguments(search, query)["reason"], "redundant_read_without_state_change")
+        self.assertIsNone(monitor.check_read_arguments(search, {**query, "status": "Won"}))
+        blocked_tool = Mock()
+        result, admitted = monitor.execute_side_effect(
+            tool_name="email.send_email", arguments={"recipient": "kofi.mensah@atlas.com"},
+            tool_fn=blocked_tool, state_provider=get_state,
+        )
+        self.assertFalse(admitted)
+        blocked_tool.assert_not_called()
+        task = {"task_name": "Test", "assigned_to_email": "kofi.mensah@atlas.com",
+                "list_name": "Backlog", "due_date": "2023-12-08", "board": "Invalid board"}
+        result, admitted = monitor.execute_side_effect(
+            tool_name="project_management.create_task", arguments=task,
+            tool_fn=lambda: project_management.create_task(**task), state_provider=get_state,
+        )
+        self.assertTrue(admitted)
+        self.assertEqual(result["code"], "tool_rejected")
+        self.assertEqual(monitor._state_mutation_version, 0)
+        self.assertEqual(monitor.check_read_arguments(search, query)["reason"], "redundant_read_without_state_change")
+        target_id = before[0]["customer_id"]
+        result, admitted = monitor.execute_side_effect(
+            tool_name="customer_relationship_manager.delete_customer", arguments={"customer_id": target_id},
+            tool_fn=lambda: crm.delete_customer(target_id), state_provider=get_state,
+        )
+        self.assertTrue(admitted)
+        self.assertTrue(result["ok"])
+        self.assertEqual(monitor._state_mutation_version, 1)
+        self.assertIsNone(monitor.check_read_arguments(search, query))
+        after = json.loads(crm.search_customers(**query))
+        self.assertNotIn(target_id, [row["customer_id"] for row in after])
+        self.assertNotEqual(before, after)
+        monitor.record_read(search, query)
+        self.assertEqual(monitor.check_read_arguments(search, query)["reason"], "redundant_read_without_state_change")
+        legacy = GenericSideEffectMonitor()
+        legacy.record_read(search, query)
+        self.assertIsNone(legacy.check_read_arguments(search, query))
+
+        for phase in ("before_write", "after_write", "reconciliation_failed"):
+            with self.subTest(phase=phase):
+                reset_state()
+                monitor = GenericSideEffectMonitor(enable_recovery=True, block_redundant_reads=True)
+                monitor.record_read(search, query)
+                injector = MultiToolFaultInjector(failure_phase=phase, target_tool="email.send_email")
+                args = {"recipient": "kofi.mensah@atlas.com", "subject": "Hi", "body": "Test"}
+                result, _ = monitor.execute_side_effect(
+                    tool_name="email.send_email", arguments=args,
+                    tool_fn=lambda: injector.invoke("email.send_email", lambda: email.send_email(**args)),
+                    state_provider=get_state,
+                )
+                self.assertEqual(result["code"], "action_outcome_unknown")
+                self.assertEqual(monitor._state_mutation_version, 0)
+                self.assertIsNotNone(monitor.check_read_arguments(search, query))
+                reconciliation = monitor.reconcile_action_state(
+                    result["action_id"], lambda: injector.read_state_for_reconciliation(get_state)
+                )
+                if phase == "after_write":
+                    self.assertEqual(reconciliation["reconciliation"]["status"], "confirmed_present")
+                    self.assertEqual(monitor._state_mutation_version, 1)
+                    self.assertIsNone(monitor.check_read_arguments(search, query))
+                else:
+                    self.assertEqual(monitor._state_mutation_version, 0)
+                    self.assertIsNotNone(monitor.check_read_arguments(search, query))
+                if phase == "before_write":
+                    self.assertEqual(reconciliation["reconciliation"]["status"], "confirmed_absent")
+                    result, _ = monitor.execute_side_effect(
+                        tool_name="email.send_email", arguments=args,
+                        tool_fn=lambda: email.send_email(**args), state_provider=get_state,
+                    )
+                    self.assertTrue(result["ok"])
+                    self.assertEqual(monitor._state_mutation_version, 1)
+                    self.assertIsNone(monitor.check_read_arguments(search, query))
+
+        # Even unexpected or duplicate observed writes invalidate cached reads.
+        for status in ("duplicate_present", "unexpected_present"):
+            with self.subTest(reconciliation=status):
+                reset_state()
+                monitor = GenericSideEffectMonitor(enable_recovery=True, block_redundant_reads=True)
+                monitor.record_read(search, query)
+                args = {"recipient": "kofi.mensah@atlas.com", "subject": "Hi", "body": "Test"}
+                injector = MultiToolFaultInjector(failure_phase="after_write", target_tool="email.send_email")
+
+                def mutate():
+                    if status == "duplicate_present":
+                        email.send_email(**args)
+                        return email.send_email(**args)
+                    return email.send_email(**{**args, "recipient": "aisha.chen@atlas.com"})
+
+                result, _ = monitor.execute_side_effect(
+                    tool_name="email.send_email", arguments=args,
+                    tool_fn=lambda: injector.invoke("email.send_email", mutate), state_provider=get_state,
+                )
+                reconciliation = monitor.reconcile_action_state(result["action_id"], get_state)
+                self.assertEqual(reconciliation["reconciliation"]["status"], status)
+                self.assertEqual(monitor._state_mutation_version, 1)
+                self.assertIsNone(monitor.check_read_arguments(search, query))
+
+    def test_monitor_read_guards_crm_status_and_analytics_date_leakage(self):
+        facts = VerifiedFactStore("Find leads for nadia.moreau@atlas.com")
+        dates = {"time_min": "2023-10-18", "time_max": "2023-11-30 00:00:00"}
+        facts.ingest_read_observation("analytics.engaged_users_count", "{}", arguments=dates)
+        for observation, arguments in (
+            ("Error calling analytics.engaged_users_count: failed", {"time_min": "2024-01-01"}),
+            ("Invalid date", {"time_min": "2024-02-01"}),
+            ("{}", {"time_min": "invalid", "time_max": "2023-02-30"}),
+            ("{}", None),
+        ):
+            facts.ingest_read_observation("analytics.engaged_users_count", observation, arguments=arguments)
+        facts.ingest_read_observation("email.search_emails", "[]", arguments={"time_min": "2024-03-01"})
+        self.assertEqual(facts.analytics_query_dates, {"2023-10-18", "2023-11-30"})
+        monitor = GenericSideEffectMonitor(
+            fact_store=facts, required_crm_target_status="Lead", block_crm_analytics_date_leakage=True,
+        )
+        search = "customer_relationship_manager.search_customers"
+        query = {"assigned_to_email": "nadia.moreau@atlas.com"}
+        self.assertEqual(monitor.check_read_arguments(search, query)["reason"], "missing_crm_status_filter")
+        leaked = {**query, "follow_up_by_min": "2023-10-18", "follow_up_by_max": "2023-11-30"}
+        block = monitor.check_read_arguments(search, leaked)
+        self.assertEqual(block["reason"], "missing_crm_status_filter")
+        self.assertEqual(block["leaked_fields"], ["follow_up_by_min", "follow_up_by_max"])
+        self.assertIn('status="Lead"', block["hint"])
+        self.assertIn("copied from analytics", block["hint"])
+        block = monitor.check_read_arguments(search, {**leaked, "status": "Lead"})
+        self.assertEqual(block["reason"], "cross_domain_date_filter_leakage")
+        self.assertIsNone(monitor.check_read_arguments(search, {**query, "status": "Lead"}))
+        for specific in ({"customer_name": "Customer"}, {"customer_email": "person@external.com"},
+                         {**query, "status": "Qualified"}):
+            self.assertIsNone(monitor.check_read_arguments(search, specific))
+        self.assertIsNone(monitor.check_read_arguments(search, {
+            **query, "status": "Lead", "follow_up_by_min": "2024-01-01",
+        }))
+        explicit_dates = GenericSideEffectMonitor(
+            fact_store=facts, required_crm_target_status="Lead", block_crm_analytics_date_leakage=False,
+        )
+        self.assertIsNone(explicit_dates.check_read_arguments(search, {**leaked, "status": "Lead"}))
+        self.assertEqual(monitor.read_call_count, 0)
+        self.assertEqual(monitor.blocked_side_effect_calls, 0)
+
+    def test_run_full_workbench_task_v2_read_guards_isolated_from_other_methods(self):
+        from src.tools.state import reset_state
+
+        dates = {"time_min": "2023-10-18", "time_max": "2023-11-30"}
+        query = {"assigned_to_email": "nadia.moreau@atlas.com", "status": "Lead"}
+        leaked = {"assigned_to_email": "nadia.moreau@atlas.com",
+                  "follow_up_by_min": "2023-10-18", "follow_up_by_max": "2023-11-30"}
+
+        def run_script(method, tools, task, calls):
+            responses = [({"content": "", "tool_calls": [{"id": str(i), "name": name, "arguments": args}]}, 0)
+                         for i, (name, args) in enumerate(calls)]
+            responses.append(({"content": "Done.", "tool_calls": []}, 0))
+            with (
+                patch("src.evals.agent.resolve_route", return_value=object()),
+                patch("workbench_full_agents._generate_general_plan", return_value={}),
+                patch("workbench_full_agents._call_structured_safe", side_effect=responses),
+            ):
+                return run_full_workbench_task(
+                    method=method, model_name="fake", tools=tools, task=task, datetime_prefix="Runtime date",
+                )
+
+        calls = [
+            ("analytics_engaged_users_count", dates),
+            ("customer_relationship_manager_search_customers", leaked),
+            ("customer_relationship_manager_search_customers", {**leaked, "status": "Lead"}),
+            ("customer_relationship_manager_search_customers", query),
+            ("customer_relationship_manager_search_customers", query),
+        ]
+        for method in ("improved_2_v2", "improved_1"):
+            with self.subTest(method=method):
+                reset_state()
+                result = run_script(
+                    method, resolve_task_tools(["analytics", "crm"]),
+                    "Check analytics and delete all leads assigned to nadia.moreau@atlas.com", calls,
+                )
+                self.assertTrue(result["framework_success"])
+                self.assertEqual(result["blocked_side_effect_calls"], 0)
+                if method == "improved_2_v2":
+                    for position, reason in ((1, "missing_crm_status_filter"),
+                                             (2, "cross_domain_date_filter_leakage"),
+                                             (4, "redundant_read_without_state_change")):
+                        self.assertEqual(json.loads(result["steps"][position]["observation"])["reason"], reason)
+                    self.assertEqual(result["read_tool_calls"], 2)
+                    self.assertEqual(len(result["function_calls"]), 2)
+                else:
+                    self.assertEqual(result["read_tool_calls"], 5)
+                    self.assertEqual(len(result["function_calls"]), 5)
+                    self.assertNotIn('"code": "blocked"', json.dumps(result["steps"]))
+
+        reset_state()
+        result = run_script(
+            "improved_2_v2", resolve_task_tools(["analytics", "crm"]),
+            "Check analytics and find leads with follow-up dates for nadia.moreau@atlas.com",
+            [("analytics_engaged_users_count", dates),
+             ("customer_relationship_manager_search_customers", {**leaked, "status": "Lead"})],
+        )
+        self.assertEqual(result["read_tool_calls"], 2)
+
+        # A read that throws remains retryable and still counts as an attempted read.
+        reset_state()
+        bad_read = ("calendar_search_events", {"time_min": "not a timestamp"})
+        result = run_script("improved_2_v2", resolve_task_tools(["calendar"]), "Check calendar events", [bad_read, bad_read])
+        self.assertEqual(result["read_tool_calls"], 2)
+        self.assertEqual(len(result["function_calls"]), 2)
+        self.assertTrue(all(step["observation"].startswith("Error calling calendar.search_events") for step in result["steps"][:2]))
 
 
 if __name__ == "__main__":

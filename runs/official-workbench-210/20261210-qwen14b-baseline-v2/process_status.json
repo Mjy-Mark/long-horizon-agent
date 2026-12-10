@@ -1,0 +1,24 @@
+{
+  "supervisor_pid": 1133150,
+  "evaluation_pid": 1133151,
+  "started_at_utc": "2026-12-10T04:57:10.887740+00:00",
+  "state": "evaluation_finished",
+  "command": [
+    "/home/mark/micromamba/envs/longagent/bin/python",
+    "experiments/run_full_workbench_eval.py",
+    "--methods",
+    "baseline",
+    "improved_2_v2",
+    "--workers",
+    "2",
+    "--max-iterations",
+    "15",
+    "--temperature",
+    "0",
+    "--batch-id",
+    "20261210-qwen14b-baseline-v2"
+  ],
+  "returncode": 0,
+  "elapsed_seconds": 3895.77,
+  "finished_at_utc": "2026-12-10T06:02:06.658178+00:00"
+}

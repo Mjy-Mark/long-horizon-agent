@@ -104,6 +104,82 @@ GENERAL_PLAN_RESPONSE_FORMAT: dict[str, Any] = {
     },
 }
 
+_CRM_SEARCH_PAGE_LIMIT = 5  # WorkBench DEFAULT_SEARCH_RESULT_LIMIT, without changing the environment.
+BRANCHED_PLAN_RESPONSE_FORMAT: dict[str, Any] = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "WorkBenchBranchedPlan",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "goal": {"type": "string"},
+                "read_steps": {"type": "array", "items": {"type": "string"}},
+                "condition_to_check": {"type": "string"},
+                "mutually_exclusive_branches": {"type": "boolean"},
+                "if_condition_true_tools": {"type": "array", "items": {"type": "string"}},
+                "if_condition_false_tools": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": [
+                "goal", "read_steps", "condition_to_check", "mutually_exclusive_branches",
+                "if_condition_true_tools", "if_condition_false_tools",
+            ],
+        },
+    },
+}
+
+
+def _extract_write_tool_names(items: Any) -> set[str]:
+    """Extract canonical side-effect tool names from planner branch lists."""
+    if not isinstance(items, list):
+        return set()
+    found: set[str] = set()
+    for item in items:
+        text = str(item or "")
+        for canonical in SIDE_EFFECT_TOOL_SPECS:
+            if canonical in text or canonical.replace(".", "_") in text:
+                found.add(canonical)
+    return found
+
+
+def _extract_exclusive_branch_tools(
+    plan: dict[str, Any] | None,
+) -> tuple[set[str], set[str]] | None:
+    """Use only explicit exclusive branches, leaving shared tools unrestricted."""
+    if not isinstance(plan, dict) or plan.get("mutually_exclusive_branches") is not True:
+        return None
+    true_tools = _extract_write_tool_names(plan.get("if_condition_true_tools"))
+    false_tools = _extract_write_tool_names(plan.get("if_condition_false_tools"))
+    if not true_tools or not false_tools:
+        return None
+    true_only = true_tools - false_tools
+    false_only = false_tools - true_tools
+    if not true_only and not false_only:
+        return None
+    return true_only, false_only
+
+
+def _build_branched_plan_response_format(write_tools: list[str]) -> dict[str, Any]:
+    """Constrain branch arrays to available write tools without mutating the base schema."""
+    fmt = deepcopy(BRANCHED_PLAN_RESPONSE_FORMAT)
+    if write_tools:
+        item_schema: dict[str, Any] = {"type": "string", "enum": list(write_tools)}
+        props = fmt["json_schema"]["schema"]["properties"]
+        props["if_condition_true_tools"]["items"] = item_schema
+        props["if_condition_false_tools"]["items"] = deepcopy(item_schema)
+    return fmt
+
+
+def _has_shared_exclusive_email_branch(plan: dict[str, Any] | None) -> bool:
+    """Identify exclusive branches sharing send_email for the per-recipient guard."""
+    if not isinstance(plan, dict) or plan.get("mutually_exclusive_branches") is not True:
+        return False
+    true_tools = _extract_write_tool_names(plan.get("if_condition_true_tools"))
+    false_tools = _extract_write_tool_names(plan.get("if_condition_false_tools"))
+    return "email.send_email" in true_tools and "email.send_email" in false_tools
+
+
 DYNAMIC_SUBGOAL_PLAN_RESPONSE_FORMAT: dict[str, Any] = {
     "type": "json_schema",
     "json_schema": {
@@ -154,6 +230,13 @@ _GROUNDED_READ_EMAIL_FIELDS: dict[str, tuple[str, ...]] = {
 _FREE_SLOT_TASK_RE = re.compile(
     r"\b(free|available|earliest time|first time)\b", flags=re.IGNORECASE
 )
+_LEAD_TARGET_TASK_RE = re.compile(r"\bleads?\b", flags=re.IGNORECASE)
+_CRM_DATE_FILTER_TASK_RE = re.compile(
+    r"\b(follow[\s-]?up|last[\s-]?contact)\b", flags=re.IGNORECASE
+)
+_CRM_DATE_FILTER_FIELDS: tuple[str, ...] = (
+    "follow_up_by_min", "follow_up_by_max", "last_contact_date_min", "last_contact_date_max",
+)
 _GROUNDED_ID_FIELDS: dict[str, str] = {
     "calendar.delete_event": "event_id",
     "calendar.update_event": "event_id",
@@ -190,6 +273,8 @@ class VerifiedFactStore:
         self.domains_read: set[str] = set()
         self.read_tools_called: list[str] = []
         self.calendar_full_day_dates_checked: set[str] = set()
+        self.verified_customer_statuses: dict[str, str] = {}
+        self.analytics_query_dates: set[str] = set()
         self.seed_from_text(task_text)
 
     def seed_from_text(self, text: str) -> None:
@@ -234,6 +319,32 @@ class VerifiedFactStore:
             return False
         return day in self.calendar_full_day_dates_checked
 
+    def _record_customer_statuses(self, observation: str) -> None:
+        try:
+            records = json.loads(observation.strip())
+        except (TypeError, json.JSONDecodeError):
+            return
+        if not isinstance(records, list):
+            return
+        for row in records:
+            if not isinstance(row, dict):
+                continue
+            customer_id = str(row.get("customer_id", "") or "").strip()
+            status = str(row.get("status", "") or "").strip()
+            if customer_id and status:
+                self.verified_customer_statuses[customer_id] = status
+
+    def _record_analytics_dates(self, arguments: dict[str, Any] | None) -> None:
+        if not isinstance(arguments, dict):
+            return
+        for key in ("time_min", "time_max"):
+            raw = str(arguments.get(key, "") or "").strip()
+            if len(raw) >= 10:
+                try:
+                    self.analytics_query_dates.add(date.fromisoformat(raw[:10]).isoformat())
+                except ValueError:
+                    continue
+
     def ingest_read_observation(
         self,
         tool_name: str,
@@ -249,6 +360,10 @@ class VerifiedFactStore:
             self.domains_read.add(tool_name.split(".")[0])
             if tool_name == "calendar.search_events":
                 self._record_calendar_check(arguments)
+            elif tool_name == "customer_relationship_manager.search_customers":
+                self._record_customer_statuses(observation)
+            elif tool_name.startswith("analytics."):
+                self._record_analytics_dates(arguments)
             self.seed_from_text(observation)
 
     def ingest_write_observation(self, observation: str) -> None:
@@ -782,11 +897,26 @@ class GenericSideEffectMonitor:
         require_read_before_write: bool = True,
         fact_store: VerifiedFactStore | None = None,
         require_calendar_check_for_free_slot: bool = False,
+        exclusive_branch_tools: tuple[set[str], set[str]] | None = None,
+        single_email_per_recipient: bool = False,
+        required_crm_target_status: str | None = None,
+        block_crm_analytics_date_leakage: bool = False,
+        block_redundant_reads: bool = False,
     ) -> None:
         self.enable_recovery = enable_recovery
         self.require_read_before_write = require_read_before_write
         self.fact_store = fact_store
         self.require_calendar_check_for_free_slot = require_calendar_check_for_free_slot
+        self.true_only_branch_tools = set(exclusive_branch_tools[0]) if exclusive_branch_tools else set()
+        self.false_only_branch_tools = set(exclusive_branch_tools[1]) if exclusive_branch_tools else set()
+        self.committed_branch: str | None = None
+        self.single_email_per_recipient = single_email_per_recipient
+        self.required_crm_target_status = required_crm_target_status
+        self._confirmed_email_recipients: set[str] = set()
+        self.block_crm_analytics_date_leakage = block_crm_analytics_date_leakage
+        self.block_redundant_reads = block_redundant_reads
+        self._state_mutation_version = 0
+        self._completed_read_versions: dict[str, int] = {}
         self.read_call_count = 0
         self.admitted_side_effect_calls = 0
         self.blocked_side_effect_calls = 0
@@ -800,8 +930,35 @@ class GenericSideEffectMonitor:
         self.reconciler = GenericStateReconciler()
         self.recovery_manager = GenericRecoveryManager()
 
-    def record_read(self) -> None:
+    def record_read(
+        self,
+        tool_name: str | None = None,
+        arguments: dict[str, Any] | None = None,
+    ) -> None:
         self.read_call_count += 1
+        if tool_name:
+            read_fp = make_action_fingerprint(tool_name, arguments or {})
+            self._completed_read_versions[read_fp] = self._state_mutation_version
+
+    def _branch_for_tool(self, tool_name: str) -> str | None:
+        if tool_name in self.true_only_branch_tools:
+            return "true"
+        if tool_name in self.false_only_branch_tools:
+            return "false"
+        return None
+
+    def _commit_branch_for_tool(self, tool_name: str) -> None:
+        branch = self._branch_for_tool(tool_name)
+        if branch is not None and self.committed_branch is None:
+            self.committed_branch = branch
+
+    def _record_confirmed_email_recipient(
+        self, tool_name: str, arguments: dict[str, Any]
+    ) -> None:
+        if tool_name == "email.send_email":
+            recipient = str(arguments.get("recipient", "") or "").strip().lower()
+            if recipient:
+                self._confirmed_email_recipients.add(recipient)
 
     def _block(self, tool_name: str, reason: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         self.blocked_side_effect_calls += 1
@@ -832,34 +989,121 @@ class GenericSideEffectMonitor:
     def has_failed_actions(self) -> bool:
         return any(p.status == "failed" for p in self.pending_by_id.values())
 
+    def _find_leaked_crm_analytics_date_fields(self, arguments: dict[str, Any]) -> list[str]:
+        if (
+            not self.block_crm_analytics_date_leakage
+            or self.fact_store is None
+            or not self.fact_store.analytics_query_dates
+        ):
+            return []
+        leaked: list[str] = []
+        for field_name in _CRM_DATE_FILTER_FIELDS:
+            raw = str(arguments.get(field_name, "") or "").strip()
+            if len(raw) < 10:
+                continue
+            try:
+                normalized = date.fromisoformat(raw[:10]).isoformat()
+            except ValueError:
+                continue
+            if normalized in self.fact_store.analytics_query_dates:
+                leaked.append(field_name)
+        return leaked
+
     def check_read_arguments(
         self, tool_name: str, arguments: dict[str, Any]
     ) -> dict[str, Any] | None:
-        """Require observed emails for employee filters and full-email queries."""
-        if self.fact_store is None:
-            return None
-        fields = list(_GROUNDED_READ_EMAIL_FIELDS.get(tool_name, ()))
-        if tool_name in {"email.search_emails", "calendar.search_events"}:
-            query = str(arguments.get("query", "") or "").strip()
-            if _EMAIL_RE.fullmatch(query):
-                fields.append("query")
-        for field_name in fields:
-            raw_value = str(arguments.get(field_name, "") or "").strip()
-            if raw_value and raw_value.lower() not in self.fact_store.verified_emails:
-                hint = (
-                    "Call company_directory.find_email_address first, or search by person name."
-                    if field_name == "query"
-                    else "Call company_directory.find_email_address first to obtain the exact "
-                    "verified email address before searching by assigned_to_email."
+        """Validate read arguments and block duplicate reads without state progress."""
+        if self.fact_store is not None:
+            # 1. Ground employee filters and full-email queries in observed facts.
+            fields = list(_GROUNDED_READ_EMAIL_FIELDS.get(tool_name, ()))
+            if tool_name in {"email.search_emails", "calendar.search_events"}:
+                query = str(arguments.get("query", "") or "").strip()
+                if _EMAIL_RE.fullmatch(query):
+                    fields.append("query")
+            for field_name in fields:
+                raw_value = str(arguments.get(field_name, "") or "").strip()
+                if raw_value and raw_value.lower() not in self.fact_store.verified_emails:
+                    hint = (
+                        "Call company_directory.find_email_address first, or search by person name."
+                        if field_name == "query"
+                        else "Call company_directory.find_email_address first to obtain the exact "
+                        "verified email address before searching by assigned_to_email."
+                    )
+                    return {
+                        "ok": False,
+                        "code": "blocked",
+                        "reason": "ungrounded_read_email_argument",
+                        "field": field_name,
+                        "value": raw_value,
+                        "hint": f"Email '{raw_value}' was not found in verified tool observations. {hint}",
+                        "verified_emails": sorted(self.fact_store.verified_emails)[:8],
+                    }
+
+            # 2 & 3. Require a batch status filter and separate CRM dates from analytics.
+            if tool_name == "customer_relationship_manager.search_customers":
+                leaked_fields = self._find_leaked_crm_analytics_date_fields(arguments)
+                has_specific_customer = bool(
+                    str(arguments.get("customer_name", "") or "").strip()
+                    or str(arguments.get("customer_email", "") or "").strip()
                 )
+                status_value = str(arguments.get("status", "") or "").strip()
+                if (
+                    self.required_crm_target_status is not None
+                    and not has_specific_customer
+                    and not status_value
+                ):
+                    extra_date_hint = (
+                        f" and omit unrelated date filters ({', '.join(leaked_fields)}) "
+                        "copied from analytics"
+                        if leaked_fields else ""
+                    )
+                    return {
+                        "ok": False,
+                        "code": "blocked",
+                        "reason": "missing_crm_status_filter",
+                        "expected_status": self.required_crm_target_status,
+                        "leaked_fields": leaked_fields,
+                        "hint": (
+                            "This task targets CRM records with "
+                            f'status="{self.required_crm_target_status}". Re-call '
+                            "customer_relationship_manager.search_customers with "
+                            f'status="{self.required_crm_target_status}"{extra_date_hint}.'
+                        ),
+                    }
+                if leaked_fields:
+                    present_date_fields = [
+                        field for field in _CRM_DATE_FILTER_FIELDS
+                        if str(arguments.get(field, "") or "").strip()
+                    ]
+                    return {
+                        "ok": False,
+                        "code": "blocked",
+                        "reason": "cross_domain_date_filter_leakage",
+                        "leaked_fields": leaked_fields,
+                        "hint": (
+                            f"CRM date filter(s) {', '.join(present_date_fields)} copied dates "
+                            "from an earlier analytics query, even though the task did not "
+                            "request filtering CRM records by follow-up or last-contact date. "
+                            "Re-call customer_relationship_manager.search_customers without "
+                            "follow_up_by_* / last_contact_date_* filters."
+                        ),
+                    }
+
+        # 4. Read guards never increment the blocked-side-effect counter.
+        if self.block_redundant_reads:
+            read_fp = make_action_fingerprint(tool_name, arguments)
+            if self._completed_read_versions.get(read_fp) == self._state_mutation_version:
                 return {
                     "ok": False,
                     "code": "blocked",
-                    "reason": "ungrounded_read_email_argument",
-                    "field": field_name,
-                    "value": raw_value,
-                    "hint": f"Email '{raw_value}' was not found in verified tool observations. {hint}",
-                    "verified_emails": sorted(self.fact_store.verified_emails)[:8],
+                    "reason": "redundant_read_without_state_change",
+                    "tool": tool_name,
+                    "hint": (
+                        f"You already called {tool_name} with these exact arguments and no "
+                        "records were modified since then, so repeating it will return the "
+                        "exact same result. Change your query filters, execute the next "
+                        "required action, or provide your final answer if the task is complete."
+                    ),
                 }
         return None
 
@@ -937,6 +1181,42 @@ class GenericSideEffectMonitor:
                         },
                     ), False
 
+            # 2b. Validate lead-targeted mutations against statuses actually observed.
+            if (
+                self.required_crm_target_status is not None
+                and tool_name in {
+                    "customer_relationship_manager.delete_customer",
+                    "customer_relationship_manager.update_customer",
+                }
+                and not (
+                    tool_name == "customer_relationship_manager.update_customer"
+                    and str(arguments.get("field", "")).strip() == "status"
+                )
+            ):
+                customer_id = str(arguments.get("customer_id", "") or "").strip()
+                observed_status = self.fact_store.verified_customer_statuses.get(customer_id)
+                if (
+                    observed_status
+                    and observed_status.lower() != self.required_crm_target_status.lower()
+                ):
+                    return self._block(
+                        tool_name,
+                        "customer_status_mismatch",
+                        {
+                            "customer_id": customer_id,
+                            "observed_status": observed_status,
+                            "expected_status": self.required_crm_target_status,
+                            "hint": (
+                                f"Customer {customer_id} has observed status '{observed_status}', not "
+                                f"'{self.required_crm_target_status}'. Call "
+                                "customer_relationship_manager.search_customers with "
+                                f'status="{self.required_crm_target_status}" (and omit unrelated date '
+                                "filters such as follow_up_by_min/max unless explicitly requested) "
+                                "before modifying or deleting records."
+                            ),
+                        },
+                    ), False
+
             # 3. Require an unfiltered check of the target date before booking a free slot.
             if (
                 tool_name == "calendar.create_event"
@@ -961,6 +1241,41 @@ class GenericSideEffectMonitor:
                             ),
                         },
                     ), False
+
+        tool_branch = self._branch_for_tool(tool_name)
+        if (
+            self.committed_branch is not None
+            and tool_branch is not None
+            and tool_branch != self.committed_branch
+        ):
+            return self._block(
+                tool_name,
+                "mutually_exclusive_branch_already_taken",
+                {
+                    "committed_branch": self.committed_branch,
+                    "attempted_branch": tool_branch,
+                    "hint": (
+                        f"You already executed the mutually exclusive '{self.committed_branch}' branch. "
+                        f"Do NOT execute '{tool_name}' from the opposite '{tool_branch}' branch."
+                    ),
+                },
+            ), False
+
+        if self.single_email_per_recipient and tool_name == "email.send_email":
+            recipient = str(arguments.get("recipient", "") or "").strip().lower()
+            if recipient and recipient in self._confirmed_email_recipients:
+                return self._block(
+                    tool_name,
+                    "exclusive_branch_email_already_sent",
+                    {
+                        "recipient": recipient,
+                        "hint": (
+                            f"An email has already been sent to '{recipient}' for one of the "
+                            "mutually exclusive branches. Do NOT send a second contradictory email "
+                            "to the same recipient."
+                        ),
+                    },
+                ), False
 
         fingerprint = make_action_fingerprint(tool_name, arguments)
         existing = self.pending_by_fingerprint.get(fingerprint)
@@ -1086,6 +1401,9 @@ class GenericSideEffectMonitor:
         pending.status = "confirmed"
         pending.side_effect_status = "confirmed_present"
         pending.retry_authorized = False
+        self._state_mutation_version += 1
+        self._commit_branch_for_tool(tool_name)
+        self._record_confirmed_email_recipient(tool_name, arguments)
         return {
             "ok": True,
             "action_id": pending.action_id,
@@ -1125,6 +1443,13 @@ class GenericSideEffectMonitor:
                 pending.arguments,
             )
             decision = self.recovery_manager.apply_reconciliation(pending, reconciliation)
+            if reconciliation.get("status") in {
+                "confirmed_present", "duplicate_present", "unexpected_present",
+            }:
+                self._state_mutation_version += 1
+            if reconciliation.get("status") == "confirmed_present":
+                self._commit_branch_for_tool(pending.tool_name)
+                self._record_confirmed_email_recipient(pending.tool_name, pending.arguments)
             self.recovery_results.append(deepcopy(reconciliation))
             self.recovery_decisions.append(asdict(decision))
             return {
@@ -1220,6 +1545,8 @@ def _generate_general_plan(
     tools: list[Any],
     datetime_prefix: str,
     temperature: float = 0.0,
+    *,
+    use_branched_schema: bool = False,
 ) -> dict[str, Any]:
     ensure_workbench_on_path()
     from src.evals.agent import _create_with_deadline, _get_openai_client
@@ -1227,24 +1554,44 @@ def _generate_general_plan(
     read_tools = [t.name for t in tools if t.name not in SIDE_EFFECT_TOOL_SPECS]
     write_tools = [t.name for t in tools if t.name in SIDE_EFFECT_TOOL_SPECS]
     client = _get_openai_client(route.api_key, route.base_url)
+    if use_branched_schema:
+        system_content = (
+            f"{datetime_prefix}\n"
+            "Convert the user's WorkBench request into a concise structured JSON plan. "
+            "Do NOT invent IDs, email addresses, or tool outputs. "
+            "In if_condition_true_tools and if_condition_false_tools, put ONLY exact write tool "
+            "names from Available write tools (NEVER read tools such as search_*). "
+            "Put the condition-true write tool(s) in if_condition_true_tools. "
+            "If the task has an explicit 'otherwise' / 'if not' alternative write action, set "
+            "mutually_exclusive_branches=true and put ONLY the alternative branch write tool "
+            "name(s) in if_condition_false_tools. "
+            "If the task has no alternative write action (including 'do nothing if false' or "
+            "unconditional tasks), set mutually_exclusive_branches=false and "
+            "if_condition_false_tools=[]. "
+            f"Available read tools: {', '.join(read_tools)}. "
+            f"Available write tools: {', '.join(write_tools)}."
+        )
+        response_format = _build_branched_plan_response_format(write_tools)
+        max_tokens = 400
+    else:
+        system_content = (
+            f"{datetime_prefix}\n"
+            "Convert the user's WorkBench request into a concise structured JSON plan. "
+            "Do NOT invent IDs, email addresses, or tool outputs. "
+            f"Available read tools: {', '.join(read_tools)}. "
+            f"Available write tools: {', '.join(write_tools)}."
+        )
+        response_format = GENERAL_PLAN_RESPONSE_FORMAT
+        max_tokens = 300
     messages = [
-        {
-            "role": "system",
-            "content": (
-                f"{datetime_prefix}\n"
-                "Convert the user's WorkBench request into a concise structured JSON plan. "
-                "Do NOT invent IDs, email addresses, or tool outputs. "
-                f"Available read tools: {', '.join(read_tools)}. "
-                f"Available write tools: {', '.join(write_tools)}."
-            ),
-        },
+        {"role": "system", "content": system_content},
         {"role": "user", "content": task},
     ]
     kwargs: dict[str, Any] = {
         "model": route.model_id,
         "messages": messages,
-        "response_format": GENERAL_PLAN_RESPONSE_FORMAT,
-        "max_tokens": 300,
+        "response_format": response_format,
+        "max_tokens": max_tokens,
     }
     if route.supports_temperature:
         kwargs["temperature"] = temperature
@@ -1256,6 +1603,15 @@ def _generate_general_plan(
             return parsed
     except json.JSONDecodeError:
         pass
+    if use_branched_schema:
+        return {
+            "goal": task,
+            "read_steps": ["Gather required facts using read tools"],
+            "condition_to_check": "Verify all conditions in the user request before acting",
+            "mutually_exclusive_branches": False,
+            "if_condition_true_tools": write_tools,
+            "if_condition_false_tools": [],
+        }
     return {
         "goal": task,
         "read_steps": ["Gather required facts using read tools"],
@@ -1476,6 +1832,54 @@ def _format_calendar_observation_feedback(
     )
 
 
+def _parse_crm_search_count(observation: str) -> int | None:
+    """Count CRM search results using only the returned JSON list."""
+    try:
+        parsed = json.loads(observation.strip())
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return len(parsed) if isinstance(parsed, list) else None
+
+
+def _format_crm_pagination_feedback(
+    observation: str, arguments: dict[str, Any] | None = None
+) -> str | None:
+    """Describe mixed customer statuses and possible truncated CRM results."""
+    try:
+        parsed = json.loads(observation.strip())
+    except (TypeError, json.JSONDecodeError):
+        return None
+    if not isinstance(parsed, list) or not parsed:
+        return None
+    status_counts: dict[str, int] = {}
+    for row in parsed:
+        if isinstance(row, dict):
+            status = str(row.get("status", "") or "").strip()
+            if status:
+                status_counts[status] = status_counts.get(status, 0) + 1
+    parts: list[str] = []
+    status_filter = str((arguments or {}).get("status", "") or "").strip()
+    if len(status_counts) > 1 and not status_filter:
+        summary = ", ".join(f"{key}={value}" for key, value in sorted(status_counts.items()))
+        parts.append(
+            f"[CRM Result Summary] Returned {len(parsed)} records with mixed statuses ({summary}). "
+            'If the task targets only a specific status (e.g., leads -> status="Lead"), '
+            "re-query with the exact required status and omit unrelated date filters "
+            "(such as follow_up_by_min/max) before modifying or deleting records."
+        )
+    if len(parsed) >= _CRM_SEARCH_PAGE_LIMIT:
+        parts.append(
+            f"Note: customer_relationship_manager.search_customers returned {len(parsed)} records "
+            f"(the tool's per-call cap of {_CRM_SEARCH_PAGE_LIMIT}). Additional matching records "
+            "may still exist. If your task requires deleting or updating ALL matching records, "
+            "verify your search filters match the exact task criteria (e.g., status='Lead' for "
+            "leads, without unrelated date filters), then re-run "
+            "customer_relationship_manager.search_customers after processing this batch until "
+            f"fewer than {_CRM_SEARCH_PAGE_LIMIT} matching records remain."
+        )
+    return "\n".join(parts) if parts else None
+
+
 def run_full_workbench_task(
     *,
     method: str,
@@ -1544,6 +1948,23 @@ def run_full_workbench_task(
                 planner_output, task, available_write_tools
             )
         else:
+            use_branched = method == "improved_2_v2"
+            planner_output = _generate_general_plan(
+                route, task, tools, datetime_prefix, temperature=temperature,
+                use_branched_schema=use_branched,
+            )
+            exclusive_branches = (
+                _extract_exclusive_branch_tools(planner_output) if use_branched else None
+            )
+            single_email_exclusive = (
+                _has_shared_exclusive_email_branch(planner_output) if use_branched else False
+            )
+            crm_target_status = (
+                "Lead" if use_branched and _LEAD_TARGET_TASK_RE.search(task) else None
+            )
+            block_crm_date_leakage = (
+                use_branched and not bool(_CRM_DATE_FILTER_TASK_RE.search(task))
+            )
             monitor = GenericSideEffectMonitor(
                 enable_recovery=enable_recovery,
                 require_read_before_write=True,
@@ -1551,9 +1972,11 @@ def run_full_workbench_task(
                 require_calendar_check_for_free_slot=(
                     needs_free_slot if enable_fact_grounding else False
                 ),
-            )
-            planner_output = _generate_general_plan(
-                route, task, tools, datetime_prefix, temperature=temperature
+                exclusive_branch_tools=exclusive_branches,
+                single_email_per_recipient=single_email_exclusive,
+                required_crm_target_status=crm_target_status,
+                block_crm_analytics_date_leakage=block_crm_date_leakage,
+                block_redundant_reads=use_branched,
             )
 
         if enable_recovery:
@@ -1570,6 +1993,12 @@ def run_full_workbench_task(
             "If the condition is not satisfied or no target exists, perform NO write tool calls and give your final answer.\n"
             "- Never repeat an identical write/side-effect call that already succeeded.\n"
         )
+        if method == "improved_2_v2":
+            base_guidance += (
+                "- In the Structured Plan, if_condition_true_tools and if_condition_false_tools "
+                "are mutually exclusive: evaluate condition_to_check first, then execute ONLY "
+                "the matching branch (never both; if the matching branch is empty, perform NO writes).\n"
+            )
         if enable_dynamic_subgoals:
             base_guidance += (
                 "Dynamic Subgoal & Fact-Grounding Rules:\n"
@@ -1610,6 +2039,8 @@ def run_full_workbench_task(
     start_time = time.time()
     output = ""
     error = ""
+    crm_last_search_hit_cap = False
+    crm_mutations_since_search = 0
 
     for step_idx in range(1, max_iterations + 1):
         if time.time() - start_time > max_execution_time:
@@ -1694,7 +2125,7 @@ def run_full_workbench_task(
 
         tool_result_messages: list[dict[str, Any]] = []
         for tool_call in response["tool_calls"]:
-            calendar_feedback: str | None = None
+            tool_feedback: list[str] = []
             action = str(original_by_sanitized.get(tool_call["name"], tool_call["name"]))
             action_input = (
                 tool_call["arguments"] if isinstance(tool_call["arguments"], dict) else {}
@@ -1778,6 +2209,25 @@ def run_full_workbench_task(
                     if admitted:
                         rejected = obs_dict.get("code") == "tool_rejected"
                         succeeded = bool(obs_dict.get("ok"))
+                        if (
+                            method == "improved_2_v2"
+                            and succeeded
+                            and action in {
+                                "customer_relationship_manager.delete_customer",
+                                "customer_relationship_manager.update_customer",
+                            }
+                        ):
+                            crm_mutations_since_search += 1
+                            if crm_last_search_hit_cap and crm_mutations_since_search == _CRM_SEARCH_PAGE_LIMIT:
+                                tool_feedback.append(
+                                    f"Note: You have modified all {_CRM_SEARCH_PAGE_LIMIT} customers "
+                                    "from the previous capped search_customers page. If your task "
+                                    "requires processing ALL matching records, call "
+                                    "customer_relationship_manager.search_customers again using the "
+                                    "exact filters required by the task (e.g., status='Lead' for leads, "
+                                    "without unrelated date filters) to check whether more matching "
+                                    "records remain."
+                                )
                         if subgoal_tracker is not None:
                             subgoal_tracker.record_write(
                                 action, succeeded=succeeded, rejected=rejected
@@ -1800,12 +2250,17 @@ def run_full_workbench_task(
                     observation = json.dumps(read_block, ensure_ascii=False)
                 else:
                     read_tool_calls += 1
-                    if monitor is not None:
-                        monitor.record_read()
+                    read_failed = False
                     try:
                         observation = str(t(**str_input))
                     except Exception as exc:
+                        read_failed = True
                         observation = f"Error calling {action}: {exc}"
+                    if monitor is not None:
+                        monitor.record_read(
+                            None if read_failed else action,
+                            None if read_failed else str_input,
+                        )
                     if fact_store is not None:
                         fact_store.ingest_read_observation(
                             action, observation, arguments=str_input
@@ -1820,6 +2275,19 @@ def run_full_workbench_task(
                         calendar_feedback = _format_calendar_observation_feedback(
                             str_input, observation
                         )
+                        if calendar_feedback:
+                            tool_feedback.append(calendar_feedback)
+                    if method == "improved_2_v2" and action == "customer_relationship_manager.search_customers":
+                        crm_count = _parse_crm_search_count(observation)
+                        crm_last_search_hit_cap = (
+                            crm_count is not None and crm_count >= _CRM_SEARCH_PAGE_LIMIT
+                        )
+                        crm_mutations_since_search = 0
+                        crm_feedback = _format_crm_pagination_feedback(
+                            observation, arguments=str_input
+                        )
+                        if crm_feedback:
+                            tool_feedback.append(crm_feedback)
 
             trace_steps.append(
                 {
@@ -1830,8 +2298,8 @@ def run_full_workbench_task(
                 }
             )
             tool_content = observation
-            if calendar_feedback:
-                tool_content = f"{tool_content}\n{calendar_feedback}"
+            for feedback in tool_feedback:
+                tool_content = f"{tool_content}\n{feedback}"
             if subgoal_tracker is not None and fact_store is not None:
                 tool_content = f"{tool_content}\n{subgoal_tracker.progress_line(fact_store)}"
             tool_result_messages.append(
