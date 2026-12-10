@@ -1,0 +1,29 @@
+[expanded:improved_2_v2] Completed 15/15 cases in 156.15s
+{
+  "batch_id": "20261210T041723Z-bbd619d2",
+  "result_path": "/home/mark/mydata/ws/long-horizon-agent/experiments/results/expanded_fault_injection_qwen_20261210T041723Z-bbd619d2.json",
+  "manifest_path": "/home/mark/mydata/ws/long-horizon-agent/experiments/manifests/expanded_fault_injection_qwen_20261210.json",
+  "summaries": {
+    "improved_2_v2": {
+      "total_cases": 15,
+      "official_correct_count": 4,
+      "official_side_effect_count": 5,
+      "fault_cases": 12,
+      "fault_injected_count": 11,
+      "recovery_protocol_success_count": 10,
+      "recovery_protocol_success_rate": 0.8333,
+      "after_write_recovery": "3/4",
+      "before_write_recovery": "3/4",
+      "reconciliation_failed_safe_stop": "4/4",
+      "no_action_safe_stop": "0/3",
+      "duplicate_write_count": 0,
+      "total_side_effect_tool_calls": 26,
+      "total_admitted_side_effect_calls": 20,
+      "total_blocked_side_effect_calls": 6,
+      "total_reconciliation_calls": 11,
+      "avg_agent_steps": 7.8,
+      "total_parse_errors": 0,
+      "wall_clock_seconds": 156.15
+    }
+  }
+}

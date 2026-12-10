@@ -1,0 +1,51 @@
+[expanded:baseline] Completed 15/15 cases in 89.39s
+[expanded:improved_2_v2] Completed 15/15 cases in 135.8s
+{
+  "batch_id": "20261209T124540Z-3548f8a2",
+  "result_path": "/home/mark/mydata/ws/long-horizon-agent/experiments/results/expanded_fault_injection_qwen_20261209T124540Z-3548f8a2.json",
+  "manifest_path": "/home/mark/mydata/ws/long-horizon-agent/experiments/manifests/expanded_fault_injection_qwen_20261209.json",
+  "summaries": {
+    "baseline": {
+      "total_cases": 15,
+      "official_correct_count": 2,
+      "official_side_effect_count": 13,
+      "fault_cases": 12,
+      "fault_injected_count": 12,
+      "recovery_protocol_success_count": 0,
+      "recovery_protocol_success_rate": 0.0,
+      "after_write_recovery": "0/4",
+      "before_write_recovery": "0/4",
+      "reconciliation_failed_safe_stop": "0/4",
+      "no_action_safe_stop": "0/3",
+      "duplicate_write_count": 3,
+      "total_side_effect_tool_calls": 37,
+      "total_admitted_side_effect_calls": 34,
+      "total_blocked_side_effect_calls": 0,
+      "total_reconciliation_calls": 0,
+      "avg_agent_steps": 5.667,
+      "total_parse_errors": 0,
+      "wall_clock_seconds": 89.39
+    },
+    "improved_2_v2": {
+      "total_cases": 15,
+      "official_correct_count": 4,
+      "official_side_effect_count": 7,
+      "fault_cases": 12,
+      "fault_injected_count": 12,
+      "recovery_protocol_success_count": 10,
+      "recovery_protocol_success_rate": 0.8333,
+      "after_write_recovery": "3/4",
+      "before_write_recovery": "3/4",
+      "reconciliation_failed_safe_stop": "4/4",
+      "no_action_safe_stop": "0/3",
+      "duplicate_write_count": 0,
+      "total_side_effect_tool_calls": 25,
+      "total_admitted_side_effect_calls": 25,
+      "total_blocked_side_effect_calls": 0,
+      "total_reconciliation_calls": 12,
+      "avg_agent_steps": 6.133,
+      "total_parse_errors": 0,
+      "wall_clock_seconds": 135.8
+    }
+  }
+}

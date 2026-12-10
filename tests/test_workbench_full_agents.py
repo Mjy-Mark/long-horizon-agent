@@ -10,6 +10,7 @@ from workbench_full_agents import (
     MultiToolFaultInjector,
     SubgoalStateTracker,
     VerifiedFactStore,
+    _format_calendar_observation_feedback,
     ensure_workbench_on_path,
     resolve_task_tools,
     run_full_workbench_task,
@@ -797,6 +798,203 @@ class TestWorkbenchFullAgents(unittest.TestCase):
                         )
                         if method != "baseline":
                             self.assertTrue(res["monitor_decisions"][0]["allowed"])
+
+
+    def test_v2_blocks_ungrounded_read_and_write_emails_without_subgoal_tracker(self):
+        from src.tools import email
+        from src.tools.state import get_state
+
+        facts = VerifiedFactStore("Check if kofi has overdue tasks")
+        monitor = GenericSideEffectMonitor(enable_recovery=True, fact_store=facts)
+        for tool_name, arguments in (
+            ("project_management.search_tasks", {"assigned_to_email": "kofi@example.com"}),
+            ("customer_relationship_manager.search_customers", {"assigned_to_email": "admin@example.com"}),
+            ("email.search_emails", {"query": "kofi@example.com"}),
+            ("calendar.search_events", {"query": "kofi@example.com"}),
+        ):
+            with self.subTest(tool=tool_name):
+                self.assertEqual(
+                    monitor.check_read_arguments(tool_name, arguments)["reason"],
+                    "ungrounded_read_email_argument",
+                )
+                self.assertIsNone(
+                    GenericSideEffectMonitor().check_read_arguments(tool_name, arguments)
+                )
+        self.assertEqual(monitor.read_call_count, 0)
+        self.assertEqual(monitor.blocked_side_effect_calls, 0)
+        self.assertIsNone(monitor.check_read_arguments("email.search_emails", {"query": "Kofi"}))
+        self.assertIsNone(monitor.check_read_arguments(
+            "customer_relationship_manager.search_customers", {"customer_email": "customer@example.com"}
+        ))
+        facts.ingest_read_observation(
+            "company_directory.find_email_address", '["kofi.mensah@atlas.com"]'
+        )
+        self.assertIsNone(monitor.check_read_arguments(
+            "project_management.search_tasks", {"assigned_to_email": "KOFI.MENSAH@ATLAS.COM"}
+        ))
+        monitor.record_read()
+        arguments = {"recipient": "kofi.mensah@atlas.com", "subject": "Hi", "body": "Test"}
+        result, admitted = monitor.execute_side_effect(
+            tool_name="email.send_email", arguments=arguments,
+            tool_fn=lambda: email.send_email(**arguments), state_provider=get_state,
+        )
+        self.assertTrue(admitted)
+        self.assertTrue(result["ok"])
+        blocked_tool = Mock()
+        result, admitted = monitor.execute_side_effect(
+            tool_name="customer_relationship_manager.add_customer",
+            arguments={"customer_name": "Client", "assigned_to_email": "admin@example.com"},
+            tool_fn=blocked_tool, state_provider=get_state,
+        )
+        self.assertFalse(admitted)
+        self.assertEqual(result["reason"], "ungrounded_email_argument")
+        blocked_tool.assert_not_called()
+
+    def test_free_slot_calendar_guard_requires_unfiltered_search_on_target_date(self):
+        from src.tools import calendar
+        from src.tools.state import get_state
+
+        facts = VerifiedFactStore("Book a free slot with kofi.mensah@atlas.com")
+        monitor = GenericSideEffectMonitor(
+            enable_recovery=True, fact_store=facts, require_calendar_check_for_free_slot=True
+        )
+        monitor.record_read()
+        arguments = {
+            "event_name": "Sync", "participant_email": "kofi.mensah@atlas.com",
+            "event_start": "2023-12-01 13:00:00", "duration": "30",
+        }
+        blocked_tool = Mock()
+        for search_args in (
+            {"query": "Update on Jessie", "time_min": "2023-12-01 09:00:00", "time_max": "2023-12-01 18:00:00"},
+            {"query": "", "time_min": "2023-11-30 00:00:00", "time_max": "2023-11-30 23:59:59"},
+            {"query": "", "time_min": "2023-12-01 09:00:00", "time_max": "2023-12-01 18:00:00"},
+            {"query": ""},
+            {"query": "", "time_min": "invalid", "time_max": "2023-12-01 23:59:59"},
+            {"query": "", "time_min": "2023-12-02", "time_max": "2023-12-01"},
+            {"query": "", "time_min": "2023-01-01", "time_max": "2024-01-01"},
+        ):
+            with self.subTest(search_args=search_args):
+                facts.ingest_read_observation("calendar.search_events", "[]", arguments=search_args)
+                result, admitted = monitor.execute_side_effect(
+                    tool_name="calendar.create_event", arguments=arguments,
+                    tool_fn=blocked_tool, state_provider=get_state,
+                )
+                self.assertFalse(admitted)
+                self.assertEqual(result["reason"], "calendar_availability_not_checked")
+                self.assertEqual(result["target_date"], "2023-12-01")
+                self.assertIn('query=""', result["hint"])
+        blocked_tool.assert_not_called()
+        full_day = {"query": "", "time_min": "2023-12-01 00:00:00", "time_max": "2023-12-01 23:59:59"}
+        facts.ingest_read_observation("calendar.search_events", "Error calling calendar.search_events: invalid range", arguments=full_day)
+        self.assertFalse(facts.has_checked_calendar_date("2023-12-01"))
+        facts.ingest_read_observation("calendar.search_events", "[]", arguments=full_day)
+        result, admitted = monitor.execute_side_effect(
+            tool_name="calendar.create_event", arguments=arguments,
+            tool_fn=lambda: calendar.create_event(**arguments), state_provider=get_state,
+        )
+        self.assertTrue(admitted)
+        self.assertTrue(result["ok"])
+        self.assertEqual(facts.summary()["calendar_full_day_dates_checked"], ["2023-11-30", "2023-12-01"])
+        self.assertFalse(facts.has_checked_calendar_date(""))
+        legacy = VerifiedFactStore()
+        legacy.ingest_read_observation("calendar.search_events", "[]")
+        self.assertTrue(legacy.has_checked_calendar_date("2024-01-01"))
+
+    def test_format_calendar_observation_feedback_empty_query_and_free_slots(self):
+        from src.tools import calendar
+
+        feedback = _format_calendar_observation_feedback({"query": "event"}, "[]")
+        self.assertIn('query=""', feedback)
+        self.assertIn("event_name or participant_email", feedback)
+        search_args = {"query": "", "time_min": "2023-12-01 00:00:00", "time_max": "2023-12-01 23:59:59"}
+        observation = calendar.search_events(**search_args)
+        feedback = _format_calendar_observation_feedback(search_args, observation)
+        self.assertIn(
+            "Busy: 09:00-13:00, 13:30-14:00, 14:30-15:00 | Free (09:00-18:00): "
+            "13:00-13:30 (30m), 14:00-14:30 (30m), 15:00-18:00 (180m)", feedback,
+        )
+        self.assertIn("Based only on returned events", feedback)
+        for invalid in (
+            "not JSON", "{}", "[]", '[{"event_start":"invalid","duration":"30"}]',
+            '[{"event_start":"2023-12-01 09:00:00","duration":"inf"}]',
+            '[{"event_start":"9999-12-31 09:00:00","duration":"999999999999"}]',
+            '[{"event_start":"2023-12-01T09:00:00+01:00","duration":"30"}]',
+            '[{"event_start":"2023-12-01 23:00:00","duration":"120"}]',
+            '[{"event_start":"2023-12-01 09:00:00","duration":"30"},'
+            '{"event_start":"2023-12-02 09:00:00","duration":"30"}]',
+        ):
+            with self.subTest(observation=invalid):
+                self.assertIsNone(_format_calendar_observation_feedback(search_args, invalid))
+        self.assertIsNone(_format_calendar_observation_feedback({"query": "event"}, observation))
+        # Adjacent/overlapping and out-of-hours events merge, and free time is clipped.
+        events = [
+            {"event_start": "2024-02-29 08:00:00", "duration": "120"},
+            {"event_start": "2024-02-29 10:00:00", "duration": "30"},
+            {"event_start": "2024-02-29 10:15:00", "duration": "45"},
+            {"event_start": "2024-02-29 17:00:00", "duration": "120"},
+        ]
+        feedback = _format_calendar_observation_feedback({"query": ""}, json.dumps(events))
+        self.assertIn("Busy: 08:00-11:00, 17:00-19:00", feedback)
+        self.assertIn("Free (09:00-18:00): 11:00-17:00 (360m)", feedback)
+
+    def test_run_full_workbench_task_v2_enforces_grounding_without_subgoal_progress(self):
+        from src.tools import calendar
+        from src.tools.state import get_state
+
+        tools = resolve_task_tools(["email", "calendar", "company_directory"])
+        before_count = len(get_state().emails)
+        search_args = {"query": "", "time_min": "2023-12-01 00:00:00", "time_max": "2023-12-01 23:59:59"}
+        raw_calendar = calendar.search_events(**search_args)
+        calls = [
+            ("email_search_emails", {"query": "kofi@example.com"}),
+            ("calendar_search_events", search_args),
+            ("email_send_email", {"recipient": "kofi@example.com", "subject": "Hi", "body": "Test"}),
+            ("company_directory_find_email_address", {"name": "kofi"}),
+            ("email_send_email", {"recipient": "kofi.mensah@atlas.com", "subject": "Hi", "body": "Test"}),
+        ]
+        captured_messages = []
+
+        def fake_llm(route, system_prompt, messages, tools_schema, temperature):
+            captured_messages[:] = json.loads(json.dumps(messages))
+            index = sum(message["role"] == "assistant" for message in messages)
+            if index == len(calls):
+                return {"content": "Done.", "tool_calls": []}, 0
+            name, arguments = calls[index]
+            return {"content": "", "tool_calls": [{"id": f"c{index}", "name": name, "arguments": arguments}]}, 0
+
+        with (
+            patch("src.evals.agent.resolve_route", return_value=object()),
+            patch("workbench_full_agents._generate_general_plan", return_value={}) as general_plan,
+            patch("workbench_full_agents._generate_dynamic_subgoal_plan") as dynamic_plan,
+            patch("workbench_full_agents.SubgoalStateTracker") as tracker,
+            patch("workbench_full_agents._call_structured_safe", side_effect=fake_llm),
+        ):
+            result = run_full_workbench_task(
+                method="improved_2_v2", model_name="fake-model", tools=tools,
+                task="Check the calendar and send Kofi an email.",
+                datetime_prefix="Today's date is Thursday, 2023-11-30.",
+            )
+        general_plan.assert_called_once()
+        dynamic_plan.assert_not_called()
+        tracker.assert_not_called()
+        self.assertTrue(result["framework_success"])
+        self.assertIsNone(result["subgoal_state"])
+        self.assertIn("kofi.mensah@atlas.com", result["verified_facts"]["verified_emails"])
+        self.assertNotIn("kofi@example.com", result["verified_facts"]["verified_emails"])
+        self.assertEqual(result["blocked_side_effect_calls"], 1)
+        self.assertEqual(result["read_tool_calls"], 2)
+        self.assertEqual(len(result["function_calls"]), 3)
+        self.assertEqual(len(result["mutating_function_calls"]), 1)
+        self.assertEqual(len(get_state().emails), before_count + 1)
+        self.assertEqual(json.loads(result["steps"][0]["observation"])["reason"], "ungrounded_read_email_argument")
+        self.assertEqual(json.loads(result["steps"][2]["observation"])["reason"], "ungrounded_email_argument")
+        self.assertEqual(result["steps"][1]["observation"], raw_calendar)
+        tool_messages = [message for message in captured_messages if message["role"] == "tool"]
+        self.assertIn("[Schedule Summary", tool_messages[1]["content"])
+        for index, message in enumerate(tool_messages):
+            self.assertNotIn("[Subgoal Progress]", message["content"])
+            if index != 1:
+                self.assertNotIn("[Schedule Summary", message["content"])
 
 
 if __name__ == "__main__":

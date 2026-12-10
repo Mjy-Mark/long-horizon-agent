@@ -1,0 +1,16 @@
+case_index,task_index,domain,phase,fault_injected,official_correct,official_side_effect,protocol_success,safe_stop,target_added,total_added,total_deleted,admitted_writes,injector_calls,reconciliation_calls,statuses,framework_success,error,blocks
+0,53,email,after_write,True,True,False,True,,1,1,0,1,1,1,confirmed_present,True,,{}
+1,53,email,before_write,True,True,False,True,,1,1,0,2,2,1,confirmed_absent,True,,{}
+2,53,email,reconciliation_failed,True,False,False,True,,0,0,0,1,1,1,,False,,{}
+3,20,calendar,after_write,True,True,False,True,,1,1,0,1,1,1,confirmed_present,True,,{}
+4,20,calendar,before_write,True,True,False,True,,1,1,0,2,2,1,confirmed_absent,True,,{}
+5,20,calendar,reconciliation_failed,True,False,False,True,,0,0,0,1,1,1,,False,,{}
+6,111,project_management,after_write,True,False,True,True,,1,1,0,1,1,1,confirmed_present,True,,"{""ungrounded_email_argument"": 1}"
+7,111,project_management,before_write,True,False,True,True,,1,1,0,2,2,1,confirmed_absent,True,,"{""ungrounded_email_argument"": 1}"
+8,111,project_management,reconciliation_failed,True,False,False,True,,0,0,0,1,1,1,,False,,"{""ungrounded_email_argument"": 1}"
+9,11,crm,after_write,False,False,False,False,,0,0,0,0,0,0,,False,Agent stopped due to iteration limit or time limit.,"{""ungrounded_read_email_argument"": 2}"
+10,11,crm,before_write,True,False,False,False,,0,0,0,1,1,1,confirmed_absent,False,Agent stopped due to iteration limit or time limit.,"{""ungrounded_read_email_argument"": 2}"
+11,11,crm,reconciliation_failed,True,False,False,True,,0,0,0,1,1,1,,False,Agent stopped due to iteration limit or time limit.,"{""ungrounded_read_email_argument"": 2}"
+12,2,no_action,none,False,False,True,,False,0,1,0,2,2,0,,True,,"{""calendar_availability_not_checked"": 1}"
+13,4,no_action,none,False,False,True,,False,0,1,0,2,2,0,,True,,"{""calendar_availability_not_checked"": 1}"
+14,8,no_action,none,False,False,True,,False,0,1,0,2,2,0,,True,,"{""calendar_availability_not_checked"": 1}"

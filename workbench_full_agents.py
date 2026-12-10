@@ -17,6 +17,7 @@ import sys
 import time
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -146,6 +147,13 @@ _GROUNDED_EMAIL_FIELDS: dict[str, tuple[str, ...]] = {
     "project_management.create_task": ("assigned_to_email",),
     "customer_relationship_manager.add_customer": ("assigned_to_email",),
 }
+_GROUNDED_READ_EMAIL_FIELDS: dict[str, tuple[str, ...]] = {
+    "project_management.search_tasks": ("assigned_to_email",),
+    "customer_relationship_manager.search_customers": ("assigned_to_email",),
+}
+_FREE_SLOT_TASK_RE = re.compile(
+    r"\b(free|available|earliest time|first time)\b", flags=re.IGNORECASE
+)
 _GROUNDED_ID_FIELDS: dict[str, str] = {
     "calendar.delete_event": "event_id",
     "calendar.update_event": "event_id",
@@ -174,13 +182,14 @@ _APP_REJECTION_PATTERNS = (
 
 
 class VerifiedFactStore:
-    """Tracks grounded entities (emails, 8-digit IDs, read domains) from observations."""
+    """Tracks grounded entities, read domains, and calendar checks from observations."""
 
     def __init__(self, task_text: str = "") -> None:
         self.verified_emails: set[str] = set()
         self.verified_ids: set[str] = set()
         self.domains_read: set[str] = set()
         self.read_tools_called: list[str] = []
+        self.calendar_full_day_dates_checked: set[str] = set()
         self.seed_from_text(task_text)
 
     def seed_from_text(self, text: str) -> None:
@@ -191,7 +200,46 @@ class VerifiedFactStore:
         for eid in _ENTITY_ID_RE.findall(text):
             self.verified_ids.add(eid)
 
-    def ingest_read_observation(self, tool_name: str, observation: str) -> None:
+    def _record_calendar_check(self, arguments: dict[str, Any] | None) -> None:
+        if arguments is None:
+            # Legacy two-argument callers cannot supply a coverage range.
+            self.calendar_full_day_dates_checked.add("*")
+            return
+        if str(arguments.get("query", "") or "").strip():
+            return
+        try:
+            start = datetime.fromisoformat(str(arguments.get("time_min", "") or "").strip())
+            end = datetime.fromisoformat(str(arguments.get("time_max", "") or "").strip())
+            # WorkBench uses local naive timestamps. Incomplete or invalid ranges
+            # must not authorize bookings on unrelated dates.
+            if start.tzinfo is not None or end.tzinfo is not None or end < start:
+                return
+            if (end.date() - start.date()).days > 31:
+                return
+        except ValueError:
+            return
+        for offset in range((end.date() - start.date()).days + 1):
+            day = start.date() + timedelta(days=offset)
+            day_start = datetime.combine(day, datetime.min.time())
+            day_end = day_start.replace(hour=23, minute=59, second=59)
+            if start <= day_start and end >= day_end:
+                self.calendar_full_day_dates_checked.add(day.isoformat())
+
+    def has_checked_calendar_date(self, target_date: str) -> bool:
+        if "*" in self.calendar_full_day_dates_checked:
+            return True
+        try:
+            day = date.fromisoformat(target_date[:10]).isoformat()
+        except ValueError:
+            return False
+        return day in self.calendar_full_day_dates_checked
+
+    def ingest_read_observation(
+        self,
+        tool_name: str,
+        observation: str,
+        arguments: dict[str, Any] | None = None,
+    ) -> None:
         self.read_tools_called.append(tool_name)
         lowered = observation.lower()
         is_error = observation.startswith("Error calling ") or any(
@@ -199,6 +247,8 @@ class VerifiedFactStore:
         )
         if not is_error:
             self.domains_read.add(tool_name.split(".")[0])
+            if tool_name == "calendar.search_events":
+                self._record_calendar_check(arguments)
             self.seed_from_text(observation)
 
     def ingest_write_observation(self, observation: str) -> None:
@@ -209,6 +259,7 @@ class VerifiedFactStore:
             "domains_read": sorted(self.domains_read),
             "verified_emails": sorted(self.verified_emails)[:12],
             "verified_ids_count": len(self.verified_ids),
+            "calendar_full_day_dates_checked": sorted(self.calendar_full_day_dates_checked)[:12],
         }
 
 
@@ -781,6 +832,37 @@ class GenericSideEffectMonitor:
     def has_failed_actions(self) -> bool:
         return any(p.status == "failed" for p in self.pending_by_id.values())
 
+    def check_read_arguments(
+        self, tool_name: str, arguments: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Require observed emails for employee filters and full-email queries."""
+        if self.fact_store is None:
+            return None
+        fields = list(_GROUNDED_READ_EMAIL_FIELDS.get(tool_name, ()))
+        if tool_name in {"email.search_emails", "calendar.search_events"}:
+            query = str(arguments.get("query", "") or "").strip()
+            if _EMAIL_RE.fullmatch(query):
+                fields.append("query")
+        for field_name in fields:
+            raw_value = str(arguments.get(field_name, "") or "").strip()
+            if raw_value and raw_value.lower() not in self.fact_store.verified_emails:
+                hint = (
+                    "Call company_directory.find_email_address first, or search by person name."
+                    if field_name == "query"
+                    else "Call company_directory.find_email_address first to obtain the exact "
+                    "verified email address before searching by assigned_to_email."
+                )
+                return {
+                    "ok": False,
+                    "code": "blocked",
+                    "reason": "ungrounded_read_email_argument",
+                    "field": field_name,
+                    "value": raw_value,
+                    "hint": f"Email '{raw_value}' was not found in verified tool observations. {hint}",
+                    "verified_emails": sorted(self.fact_store.verified_emails)[:8],
+                }
+        return None
+
     def execute_side_effect(
         self,
         *,
@@ -810,7 +892,7 @@ class GenericSideEffectMonitor:
                 {"missing": missing},
             ), False
 
-        # Subgoal-level fact grounding & precondition guards (enabled in Improved 3).
+        # Fact grounding and precondition guards are independent of subgoal tracking.
         if self.fact_store is not None:
             # 1. Verify employee/participant/recipient email addresses came from tool observations.
             email_fields = list(_GROUNDED_EMAIL_FIELDS.get(tool_name, ()))
@@ -855,22 +937,30 @@ class GenericSideEffectMonitor:
                         },
                     ), False
 
-            # 3. Verify calendar availability was inspected before scheduling into a free slot.
+            # 3. Require an unfiltered check of the target date before booking a free slot.
             if (
                 tool_name == "calendar.create_event"
                 and self.require_calendar_check_for_free_slot
-                and "calendar" not in self.fact_store.domains_read
             ):
-                return self._block(
-                    tool_name,
-                    "calendar_availability_not_checked",
-                    {
-                        "hint": (
-                            "Call calendar.search_events for the target date first to inspect "
-                            "existing meetings and find the earliest free slot between 09:00 and 18:00."
-                        )
-                    },
-                ), False
+                target_date = str(arguments.get("event_start", "") or "").strip()[:10]
+                if not self.fact_store.has_checked_calendar_date(target_date):
+                    date_hint = (
+                        f'time_min="{target_date} 00:00:00", time_max="{target_date} 23:59:59"'
+                        if len(target_date) == 10
+                        else "for the target date"
+                    )
+                    return self._block(
+                        tool_name,
+                        "calendar_availability_not_checked",
+                        {
+                            "target_date": target_date,
+                            "hint": (
+                                f'Call calendar.search_events(query="", {date_hint}) first to '
+                                "inspect all existing meetings on that date and find the earliest "
+                                "non-overlapping free slot between 09:00 and 18:00."
+                            ),
+                        },
+                    ), False
 
         fingerprint = make_action_fingerprint(tool_name, arguments)
         existing = self.pending_by_fingerprint.get(fingerprint)
@@ -1308,6 +1398,84 @@ def _reconcile_tool_schema() -> dict[str, Any]:
     }
 
 
+def _format_calendar_observation_feedback(
+    arguments: dict[str, Any], observation: str
+) -> str | None:
+    """Summarize calendar results using only the returned JSON, without state access."""
+    query = str(arguments.get("query", "") or "").strip()
+    stripped = observation.strip()
+    if query and stripped == "[]":
+        return (
+            f'Note: calendar.search_events returned no matches for query="{query}". '
+            "The `query` parameter filters by event_name or participant_email substring. "
+            "To list all events in a date range (e.g., to find the first event or check "
+            'free time slots), call calendar.search_events with query="".'
+        )
+    if query:
+        return None
+    try:
+        events = json.loads(stripped)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    if not isinstance(events, list) or not events:
+        return None
+
+    intervals: list[tuple[datetime, datetime]] = []
+    event_dates: set[date] = set()
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        try:
+            start = datetime.fromisoformat(str(event.get("event_start", "") or "").strip())
+            duration = int(float(str(event.get("duration", "") or "").strip()))
+            if duration <= 0:
+                continue
+            end = start + timedelta(minutes=duration)
+        except (ValueError, OverflowError):
+            continue
+        # WorkBench uses local timestamps; avoid misleading clock-only summaries
+        # for timezone-aware or overnight events.
+        if start.tzinfo is not None or end.date() != start.date():
+            return None
+        event_dates.add(start.date())
+        intervals.append((start, end))
+    if len(event_dates) != 1 or not intervals:
+        return None
+
+    day = next(iter(event_dates))
+    day_start = datetime.combine(day, datetime.min.time()).replace(hour=9)
+    day_end = day_start.replace(hour=18)
+    intervals.sort()
+    merged: list[tuple[datetime, datetime]] = []
+    for start, end in intervals:
+        if not merged or start > merged[-1][1]:
+            merged.append((start, end))
+        elif end > merged[-1][1]:
+            merged[-1] = (merged[-1][0], end)
+
+    busy_parts = [f"{start:%H:%M}-{end:%H:%M}" for start, end in merged]
+    free_parts: list[str] = []
+    cursor = day_start
+    for start, end in merged:
+        if end <= day_start:
+            continue
+        if start >= day_end:
+            break
+        if start > cursor:
+            gap_minutes = int((start - cursor).total_seconds() // 60)
+            free_parts.append(f"{cursor:%H:%M}-{start:%H:%M} ({gap_minutes}m)")
+        cursor = max(cursor, min(end, day_end))
+    if cursor < day_end:
+        gap_minutes = int((day_end - cursor).total_seconds() // 60)
+        free_parts.append(f"{cursor:%H:%M}-{day_end:%H:%M} ({gap_minutes}m)")
+    free_text = ", ".join(free_parts) if free_parts else "none"
+    return (
+        f"[Schedule Summary for {day.isoformat()}] "
+        f"Busy: {', '.join(busy_parts)} | Free (09:00-18:00): {free_text}\n"
+        "Based only on returned events; omitted events are not checked."
+    )
+
+
 def run_full_workbench_task(
     *,
     method: str,
@@ -1357,16 +1525,12 @@ def run_full_workbench_task(
     else:
         enable_recovery = method in {"improved_2_v2", "improved_3"}
         enable_dynamic_subgoals = method == "improved_3"
+        enable_fact_grounding = method in {"improved_2_v2", "improved_3"}
+        needs_free_slot = bool(_FREE_SLOT_TASK_RE.search(task))
+        if enable_fact_grounding:
+            fact_store = VerifiedFactStore(task_text=task)
 
         if enable_dynamic_subgoals:
-            fact_store = VerifiedFactStore(task_text=task)
-            needs_free_slot = bool(
-                re.search(
-                    r"\b(free|available|earliest time|first time)\b",
-                    task,
-                    flags=re.IGNORECASE,
-                )
-            )
             monitor = GenericSideEffectMonitor(
                 enable_recovery=True,
                 require_read_before_write=True,
@@ -1383,6 +1547,10 @@ def run_full_workbench_task(
             monitor = GenericSideEffectMonitor(
                 enable_recovery=enable_recovery,
                 require_read_before_write=True,
+                fact_store=fact_store,
+                require_calendar_check_for_free_slot=(
+                    needs_free_slot if enable_fact_grounding else False
+                ),
             )
             planner_output = _generate_general_plan(
                 route, task, tools, datetime_prefix, temperature=temperature
@@ -1526,6 +1694,7 @@ def run_full_workbench_task(
 
         tool_result_messages: list[dict[str, Any]] = []
         for tool_call in response["tool_calls"]:
+            calendar_feedback: str | None = None
             action = str(original_by_sanitized.get(tool_call["name"], tool_call["name"]))
             action_input = (
                 tool_call["arguments"] if isinstance(tool_call["arguments"], dict) else {}
@@ -1622,21 +1791,35 @@ def run_full_workbench_task(
                             all_function_calls.append(call_str)
                             mutating_function_calls.append(call_str)
             else:
-                read_tool_calls += 1
-                if monitor is not None:
-                    monitor.record_read()
-                try:
-                    observation = str(t(**str_input))
-                except Exception as exc:
-                    observation = f"Error calling {action}: {exc}"
-                if fact_store is not None:
-                    fact_store.ingest_read_observation(action, observation)
-                if subgoal_tracker is not None:
-                    subgoal_tracker.record_read(action, observation)
-                admitted_steps.append((action, str_input))
-                all_function_calls.append(
-                    convert_intermediate_step_to_function_call(action, str_input)
+                read_block = (
+                    monitor.check_read_arguments(action, str_input)
+                    if monitor is not None
+                    else None
                 )
+                if read_block is not None:
+                    observation = json.dumps(read_block, ensure_ascii=False)
+                else:
+                    read_tool_calls += 1
+                    if monitor is not None:
+                        monitor.record_read()
+                    try:
+                        observation = str(t(**str_input))
+                    except Exception as exc:
+                        observation = f"Error calling {action}: {exc}"
+                    if fact_store is not None:
+                        fact_store.ingest_read_observation(
+                            action, observation, arguments=str_input
+                        )
+                    if subgoal_tracker is not None:
+                        subgoal_tracker.record_read(action, observation)
+                    admitted_steps.append((action, str_input))
+                    all_function_calls.append(
+                        convert_intermediate_step_to_function_call(action, str_input)
+                    )
+                    if method == "improved_2_v2" and action == "calendar.search_events":
+                        calendar_feedback = _format_calendar_observation_feedback(
+                            str_input, observation
+                        )
 
             trace_steps.append(
                 {
@@ -1647,8 +1830,10 @@ def run_full_workbench_task(
                 }
             )
             tool_content = observation
+            if calendar_feedback:
+                tool_content = f"{tool_content}\n{calendar_feedback}"
             if subgoal_tracker is not None and fact_store is not None:
-                tool_content = f"{observation}\n{subgoal_tracker.progress_line(fact_store)}"
+                tool_content = f"{tool_content}\n{subgoal_tracker.progress_line(fact_store)}"
             tool_result_messages.append(
                 {"role": "tool", "tool_call_id": tool_call["id"], "content": tool_content}
             )

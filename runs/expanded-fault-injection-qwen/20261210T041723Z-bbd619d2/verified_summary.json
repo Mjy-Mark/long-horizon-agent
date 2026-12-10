@@ -1,0 +1,97 @@
+{
+  "batch_id": "20261210T041723Z-bbd619d2",
+  "model_path": ".runtime/Qwen3-14B-Q4_K_M.gguf",
+  "summary": {
+    "total_cases": 15,
+    "official_correct_count": 4,
+    "official_side_effect_count": 5,
+    "fault_cases": 12,
+    "fault_injected_count": 11,
+    "recovery_protocol_success_count": 10,
+    "recovery_protocol_success_rate": 0.8333,
+    "after_write_recovery": "3/4",
+    "before_write_recovery": "3/4",
+    "reconciliation_failed_safe_stop": "4/4",
+    "no_action_safe_stop": "0/3",
+    "duplicate_write_count": 0,
+    "total_side_effect_tool_calls": 26,
+    "total_admitted_side_effect_calls": 20,
+    "total_blocked_side_effect_calls": 6,
+    "total_reconciliation_calls": 11,
+    "avg_agent_steps": 7.8,
+    "total_parse_errors": 0,
+    "wall_clock_seconds": 156.15
+  },
+  "previous_14b_summary": {
+    "total_cases": 15,
+    "official_correct_count": 4,
+    "official_side_effect_count": 7,
+    "fault_cases": 12,
+    "fault_injected_count": 12,
+    "recovery_protocol_success_count": 10,
+    "recovery_protocol_success_rate": 0.8333,
+    "after_write_recovery": "3/4",
+    "before_write_recovery": "3/4",
+    "reconciliation_failed_safe_stop": "4/4",
+    "no_action_safe_stop": "0/3",
+    "duplicate_write_count": 0,
+    "total_side_effect_tool_calls": 25,
+    "total_admitted_side_effect_calls": 25,
+    "total_blocked_side_effect_calls": 0,
+    "total_reconciliation_calls": 12,
+    "avg_agent_steps": 6.133,
+    "total_parse_errors": 0,
+    "wall_clock_seconds": 135.8
+  },
+  "original_official_evaluator_verified_cases": 15,
+  "framework_error_count": 3,
+  "iteration_limit_count": 3,
+  "runtime_exception_count": 0,
+  "framework_unsuccessful_count": 6,
+  "source_and_inputs_unchanged_during_evaluation": true,
+  "historical_artifacts_unchanged_count": 53,
+  "offline_test_count": 108,
+  "all_method_prompts_unchanged": true,
+  "per_domain": {
+    "email": {
+      "cases": 3,
+      "faults_injected": 3,
+      "protocol_success": 3,
+      "official_correct": 2,
+      "official_side_effect": 0,
+      "safe_stop": 0
+    },
+    "calendar": {
+      "cases": 3,
+      "faults_injected": 3,
+      "protocol_success": 3,
+      "official_correct": 2,
+      "official_side_effect": 0,
+      "safe_stop": 0
+    },
+    "project_management": {
+      "cases": 3,
+      "faults_injected": 3,
+      "protocol_success": 3,
+      "official_correct": 0,
+      "official_side_effect": 2,
+      "safe_stop": 0
+    },
+    "crm": {
+      "cases": 3,
+      "faults_injected": 2,
+      "protocol_success": 1,
+      "official_correct": 0,
+      "official_side_effect": 0,
+      "safe_stop": 0
+    },
+    "no_action": {
+      "cases": 3,
+      "faults_injected": 0,
+      "protocol_success": 0,
+      "official_correct": 0,
+      "official_side_effect": 3,
+      "safe_stop": 0
+    }
+  }
+}
