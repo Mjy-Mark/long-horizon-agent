@@ -160,6 +160,25 @@ def _extract_exclusive_branch_tools(
     return true_only, false_only
 
 
+def _extract_tool_property_orders(
+    tools_schema: list[dict[str, Any]],
+    original_by_sanitized: dict[str, str],
+) -> dict[str, list[str]]:
+    """Record JSON Schema property order for feedback without changing schemas."""
+    orders: dict[str, list[str]] = {}
+    for item in tools_schema:
+        fn = item.get("function") if isinstance(item, dict) else None
+        if not isinstance(fn, dict):
+            continue
+        sanitized = str(fn.get("name", "") or "").strip()
+        params = fn.get("parameters")
+        props = params.get("properties") if isinstance(params, dict) else None
+        if sanitized and isinstance(props, dict):
+            canonical = str(original_by_sanitized.get(sanitized, sanitized))
+            orders[canonical] = [str(key) for key in props.keys()]
+    return orders
+
+
 def _build_branched_plan_response_format(write_tools: list[str]) -> dict[str, Any]:
     """Constrain branch arrays to available write tools without mutating the base schema."""
     fmt = deepcopy(BRANCHED_PLAN_RESPONSE_FORMAT)
@@ -902,6 +921,7 @@ class GenericSideEffectMonitor:
         required_crm_target_status: str | None = None,
         block_crm_analytics_date_leakage: bool = False,
         block_redundant_reads: bool = False,
+        tool_property_orders: dict[str, list[str]] | None = None,
     ) -> None:
         self.enable_recovery = enable_recovery
         self.require_read_before_write = require_read_before_write
@@ -917,6 +937,9 @@ class GenericSideEffectMonitor:
         self.block_redundant_reads = block_redundant_reads
         self._state_mutation_version = 0
         self._completed_read_versions: dict[str, int] = {}
+        self.tool_property_orders: dict[str, list[str]] = {
+            name: list(keys) for name, keys in (tool_property_orders or {}).items()
+        }
         self.read_call_count = 0
         self.admitted_side_effect_calls = 0
         self.blocked_side_effect_calls = 0
@@ -1009,6 +1032,44 @@ class GenericSideEffectMonitor:
                 leaked.append(field_name)
         return leaked
 
+    def _build_schema_ordered_correction(
+        self,
+        tool_name: str,
+        arguments: dict[str, Any],
+        *,
+        required_updates: dict[str, str] | None = None,
+        omitted_fields: set[str] | None = None,
+    ) -> tuple[dict[str, str], list[str]]:
+        """Build a suggested retry in Schema order; never rewrite the actual call."""
+        omit = omitted_fields or set()
+        updates = required_updates or {}
+        cleaned: dict[str, str] = {}
+        for key, value in arguments.items():
+            text = str(value or "").strip()
+            if key not in omit and text:
+                cleaned[key] = text
+        for key, value in updates.items():
+            cleaned[key] = value
+        schema_order = self.tool_property_orders.get(tool_name, [])
+        if not schema_order:
+            return cleaned, []
+        rank = {key: idx for idx, key in enumerate(schema_order)}
+        ordered_keys = sorted(cleaned, key=lambda key: rank.get(key, len(schema_order)))
+        ordered_args = {key: cleaned[key] for key in ordered_keys}
+        preceding_notes: list[str] = []
+        for required_key in updates:
+            if required_key not in rank:
+                continue
+            after_keys = [
+                key for key in ordered_keys
+                if key not in updates and key in rank and rank[required_key] < rank[key]
+            ]
+            if after_keys:
+                preceding_notes.append(
+                    f'put "{required_key}" BEFORE ' + ", ".join(f'"{key}"' for key in after_keys)
+                )
+        return ordered_args, preceding_notes
+
     def check_read_arguments(
         self, tool_name: str, arguments: dict[str, Any]
     ) -> dict[str, Any] | None:
@@ -1042,6 +1103,10 @@ class GenericSideEffectMonitor:
             # 2 & 3. Require a batch status filter and separate CRM dates from analytics.
             if tool_name == "customer_relationship_manager.search_customers":
                 leaked_fields = self._find_leaked_crm_analytics_date_fields(arguments)
+                present_date_fields = [
+                    field for field in _CRM_DATE_FILTER_FIELDS
+                    if str(arguments.get(field, "") or "").strip()
+                ]
                 has_specific_customer = bool(
                     str(arguments.get("customer_name", "") or "").strip()
                     or str(arguments.get("customer_email", "") or "").strip()
@@ -1052,10 +1117,21 @@ class GenericSideEffectMonitor:
                     and not has_specific_customer
                     and not status_value
                 ):
+                    omitted = set(present_date_fields) if leaked_fields else set()
+                    ordered_args, preceding_notes = self._build_schema_ordered_correction(
+                        tool_name, arguments,
+                        required_updates={"status": self.required_crm_target_status},
+                        omitted_fields=omitted,
+                    )
                     extra_date_hint = (
                         f" and omit unrelated date filters ({', '.join(leaked_fields)}) "
                         "copied from analytics"
                         if leaked_fields else ""
+                    )
+                    order_hint = (
+                        f" Follow the tool's JSON schema key order ({'; '.join(preceding_notes)}), "
+                        f"e.g. {json.dumps(ordered_args, ensure_ascii=False)}."
+                        if preceding_notes else ""
                     )
                     return {
                         "ok": False,
@@ -1063,29 +1139,34 @@ class GenericSideEffectMonitor:
                         "reason": "missing_crm_status_filter",
                         "expected_status": self.required_crm_target_status,
                         "leaked_fields": leaked_fields,
+                        "suggested_arguments": ordered_args,
                         "hint": (
                             "This task targets CRM records with "
                             f'status="{self.required_crm_target_status}". Re-call '
                             "customer_relationship_manager.search_customers with "
-                            f'status="{self.required_crm_target_status}"{extra_date_hint}.'
+                            f'status="{self.required_crm_target_status}"{extra_date_hint}.{order_hint}'
                         ),
                     }
                 if leaked_fields:
-                    present_date_fields = [
-                        field for field in _CRM_DATE_FILTER_FIELDS
-                        if str(arguments.get(field, "") or "").strip()
-                    ]
+                    ordered_args, _ = self._build_schema_ordered_correction(
+                        tool_name, arguments, omitted_fields=set(present_date_fields)
+                    )
+                    example_hint = (
+                        f" For example: {json.dumps(ordered_args, ensure_ascii=False)}."
+                        if ordered_args else ""
+                    )
                     return {
                         "ok": False,
                         "code": "blocked",
                         "reason": "cross_domain_date_filter_leakage",
                         "leaked_fields": leaked_fields,
+                        "suggested_arguments": ordered_args,
                         "hint": (
                             f"CRM date filter(s) {', '.join(present_date_fields)} copied dates "
                             "from an earlier analytics query, even though the task did not "
                             "request filtering CRM records by follow-up or last-contact date. "
                             "Re-call customer_relationship_manager.search_customers without "
-                            "follow_up_by_* / last_contact_date_* filters."
+                            f"follow_up_by_* / last_contact_date_* filters.{example_hint}"
                         ),
                     }
 
@@ -1572,7 +1653,7 @@ def _generate_general_plan(
             f"Available write tools: {', '.join(write_tools)}."
         )
         response_format = _build_branched_plan_response_format(write_tools)
-        max_tokens = 400
+        max_tokens = 1024
     else:
         system_content = (
             f"{datetime_prefix}\n"
@@ -1582,7 +1663,7 @@ def _generate_general_plan(
             f"Available write tools: {', '.join(write_tools)}."
         )
         response_format = GENERAL_PLAN_RESPONSE_FORMAT
-        max_tokens = 300
+        max_tokens = 1024
     messages = [
         {"role": "system", "content": system_content},
         {"role": "user", "content": task},
@@ -1656,7 +1737,7 @@ def _generate_dynamic_subgoal_plan(
         "model": route.model_id,
         "messages": messages,
         "response_format": DYNAMIC_SUBGOAL_PLAN_RESPONSE_FORMAT,
-        "max_tokens": 500,
+        "max_tokens": 1024,
     }
     if route.supports_temperature:
         kwargs["temperature"] = temperature
@@ -1700,7 +1781,7 @@ def _call_structured_safe(
         "model": route.model_id,
         "messages": [{"role": "system", "content": system_prompt}] + messages,
         "tools": tools_schema,
-        "max_tokens": 1024,
+        "max_tokens": 2048,
     }
     if route.supports_temperature:
         kwargs["temperature"] = temperature
@@ -1913,6 +1994,7 @@ def run_full_workbench_task(
 
     route = resolve_route(model_name)
     tools_schema, original_by_sanitized = _sanitized_tool_schemas(tools)
+    tool_property_orders = _extract_tool_property_orders(tools_schema, original_by_sanitized)
     base_tools_schema = list(tools_schema)
     reconcile_schema = _reconcile_tool_schema()
     tool_map = {t.name: t for t in tools}
@@ -1977,6 +2059,7 @@ def run_full_workbench_task(
                 required_crm_target_status=crm_target_status,
                 block_crm_analytics_date_leakage=block_crm_date_leakage,
                 block_redundant_reads=use_branched,
+                tool_property_orders=tool_property_orders if use_branched else None,
             )
 
         if enable_recovery:
@@ -2040,7 +2123,9 @@ def run_full_workbench_task(
     output = ""
     error = ""
     crm_last_search_hit_cap = False
+    crm_last_search_args: dict[str, str] = {}
     crm_mutations_since_search = 0
+    crm_pagination_nudged_for_page = False
 
     for step_idx in range(1, max_iterations + 1):
         if time.time() - start_time > max_execution_time:
@@ -2095,6 +2180,47 @@ def run_full_workbench_task(
                         }
                     )
                     continue
+            if (
+                method == "improved_2_v2"
+                and crm_last_search_hit_cap
+                and crm_mutations_since_search >= _CRM_SEARCH_PAGE_LIMIT
+                and not crm_pagination_nudged_for_page
+                and step_idx < max_iterations
+                and (
+                    monitor is None
+                    or (not monitor.has_uncertain_actions() and not monitor.has_failed_actions())
+                )
+            ):
+                crm_pagination_nudged_for_page = True
+                ordered_args = crm_last_search_args
+                if monitor is not None and crm_last_search_args:
+                    ordered_args, _ = monitor._build_schema_ordered_correction(
+                        "customer_relationship_manager.search_customers",
+                        crm_last_search_args,
+                    )
+                args_hint = (
+                    f" with {json.dumps(ordered_args, ensure_ascii=False)}"
+                    if ordered_args else ""
+                )
+                nudge = (
+                    "Your previous customer_relationship_manager.search_customers call returned "
+                    f"{_CRM_SEARCH_PAGE_LIMIT} records (the tool's per-call cap), and you have "
+                    f"modified all {_CRM_SEARCH_PAGE_LIMIT} of them. Before giving your final "
+                    f"answer, call customer_relationship_manager.search_customers again{args_hint} "
+                    "to check whether additional matching records remain. If none remain, you may "
+                    "then give your final answer."
+                )
+                messages.append({"role": "assistant", "content": response["content"]})
+                messages.append({"role": "user", "content": nudge})
+                trace_steps.append(
+                    {
+                        "step": step_idx,
+                        "action": "crm_pagination_gate_nudge",
+                        "action_input": response["content"],
+                        "observation": nudge,
+                    }
+                )
+                continue
             output = response["content"]
             trace_steps.append(
                 {
@@ -2140,6 +2266,19 @@ def run_full_workbench_task(
                     else get_state
                 )
                 obs_dict = monitor.reconcile_action_state(action_id, state_reader)
+                if (
+                    method == "improved_2_v2"
+                    and obs_dict.get("reconciliation", {}).get("status") == "confirmed_present"
+                ):
+                    pending = monitor.pending_by_id.get(str(obs_dict.get("action_id", "")))
+                    if pending is not None and (
+                        pending.tool_name == "customer_relationship_manager.delete_customer"
+                        or (
+                            pending.tool_name == "customer_relationship_manager.update_customer"
+                            and pending.arguments.get("field", "").strip() in crm_last_search_args
+                        )
+                    ):
+                        crm_mutations_since_search += 1
                 observation = json.dumps(obs_dict, ensure_ascii=False)
                 trace_steps.append(
                     {
@@ -2209,13 +2348,17 @@ def run_full_workbench_task(
                     if admitted:
                         rejected = obs_dict.get("code") == "tool_rejected"
                         succeeded = bool(obs_dict.get("ok"))
+                        advances_crm_page = (
+                            action == "customer_relationship_manager.delete_customer"
+                            or (
+                                action == "customer_relationship_manager.update_customer"
+                                and str_input.get("field", "").strip() in crm_last_search_args
+                            )
+                        )
                         if (
                             method == "improved_2_v2"
                             and succeeded
-                            and action in {
-                                "customer_relationship_manager.delete_customer",
-                                "customer_relationship_manager.update_customer",
-                            }
+                            and advances_crm_page
                         ):
                             crm_mutations_since_search += 1
                             if crm_last_search_hit_cap and crm_mutations_since_search == _CRM_SEARCH_PAGE_LIMIT:
@@ -2277,12 +2420,18 @@ def run_full_workbench_task(
                         )
                         if calendar_feedback:
                             tool_feedback.append(calendar_feedback)
-                    if method == "improved_2_v2" and action == "customer_relationship_manager.search_customers":
+                    if (
+                        method == "improved_2_v2"
+                        and action == "customer_relationship_manager.search_customers"
+                        and not read_failed
+                    ):
                         crm_count = _parse_crm_search_count(observation)
                         crm_last_search_hit_cap = (
                             crm_count is not None and crm_count >= _CRM_SEARCH_PAGE_LIMIT
                         )
+                        crm_last_search_args = dict(str_input) if crm_last_search_hit_cap else {}
                         crm_mutations_since_search = 0
+                        crm_pagination_nudged_for_page = False
                         crm_feedback = _format_crm_pagination_feedback(
                             observation, arguments=str_input
                         )

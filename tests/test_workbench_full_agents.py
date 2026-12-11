@@ -12,6 +12,7 @@ from workbench_full_agents import (
     VerifiedFactStore,
     _build_branched_plan_response_format,
     _extract_exclusive_branch_tools,
+    _extract_tool_property_orders,
     _format_calendar_observation_feedback,
     _format_crm_pagination_feedback,
     _generate_general_plan,
@@ -1218,7 +1219,7 @@ class TestWorkbenchFullAgents(unittest.TestCase):
                     use_branched_schema=branched,
                 )
                 kwargs = create.call_args.kwargs
-                self.assertEqual(kwargs["max_tokens"], 400 if branched else 300)
+                self.assertEqual(kwargs["max_tokens"], 1024)
                 self.assertEqual(kwargs["response_format"]["json_schema"]["name"],
                                  "WorkBenchBranchedPlan" if branched else "WorkBenchGeneralPlan")
                 if branched:
@@ -1227,6 +1228,16 @@ class TestWorkbenchFullAgents(unittest.TestCase):
                 else:
                     self.assertIn("expected_write_tools", fallback)
 
+
+        from workbench_full_agents import _call_structured_safe
+
+        response.choices = [Mock(message=Mock(content="Done.", tool_calls=[]))]
+        with (
+            patch("src.evals.agent._get_openai_client", return_value=object()),
+            patch("src.evals.agent._create_with_deadline", return_value=response) as create,
+        ):
+            _call_structured_safe(route, "Fixed system prompt", [], [], 0.0)
+            self.assertEqual(create.call_args.kwargs["max_tokens"], 2048)
 
     def test_build_branched_plan_response_format_constrains_write_tool_enums(self):
         write_tools = ["email.send_email", "customer_relationship_manager.delete_customer"]
@@ -1589,6 +1600,262 @@ class TestWorkbenchFullAgents(unittest.TestCase):
         self.assertEqual(result["read_tool_calls"], 2)
         self.assertEqual(len(result["function_calls"]), 2)
         self.assertTrue(all(step["observation"].startswith("Error calling calendar.search_events") for step in result["steps"][:2]))
+
+
+    def test_extract_tool_property_orders_and_schema_order_feedback(self):
+        from src.evals.agent import _sanitized_tool_schemas
+
+        schemas, mapping = _sanitized_tool_schemas(resolve_task_tools(["crm"]))
+        original_schema = json.dumps(schemas, ensure_ascii=False)
+        orders = _extract_tool_property_orders(schemas, mapping)
+        search = "customer_relationship_manager.search_customers"
+        self.assertLess(orders[search].index("status"), orders[search].index("assigned_to_email"))
+        facts = VerifiedFactStore("Find leads for nadia.moreau@atlas.com")
+        facts.ingest_read_observation("analytics.engaged_users_count", "{}", arguments={
+            "time_min": "2023-10-18", "time_max": "2023-11-30",
+        })
+        monitor = GenericSideEffectMonitor(
+            fact_store=facts, required_crm_target_status="Lead",
+            block_crm_analytics_date_leakage=True, tool_property_orders=orders,
+        )
+        arguments = {"assigned_to_email": "nadia.moreau@atlas.com",
+                     "follow_up_by_min": "2023-10-18", "follow_up_by_max": "2023-11-30"}
+        original_arguments = dict(arguments)
+        block = monitor.check_read_arguments(search, arguments)
+        self.assertEqual(block["reason"], "missing_crm_status_filter")
+        self.assertEqual(list(block["suggested_arguments"]), ["status", "assigned_to_email"])
+        self.assertEqual(block["suggested_arguments"], {"status": "Lead", "assigned_to_email": "nadia.moreau@atlas.com"})
+        self.assertIn('put "status" BEFORE "assigned_to_email"', block["hint"])
+        self.assertIn(json.dumps(block["suggested_arguments"], ensure_ascii=False), block["hint"])
+        self.assertIn('status="Lead"', block["hint"])
+        self.assertIn("copied from analytics", block["hint"])
+        self.assertEqual(arguments, original_arguments)
+
+        monitor.tool_property_orders[search] = ["assigned_to_email", "status"] + [
+            key for key in orders[search] if key not in {"assigned_to_email", "status"}
+        ]
+        reordered = monitor.check_read_arguments(search, arguments)
+        self.assertEqual(list(reordered["suggested_arguments"]), ["assigned_to_email", "status"])
+        self.assertNotIn('put "status" BEFORE "assigned_to_email"', reordered["hint"])
+
+        monitor.tool_property_orders[search] = list(orders[search])
+        date_leak = monitor.check_read_arguments(search, {
+            **arguments, "status": "Lead", "last_contact_date_min": "2024-01-01",
+        })
+        self.assertEqual(date_leak["reason"], "cross_domain_date_filter_leakage")
+        self.assertEqual(list(date_leak["suggested_arguments"]), ["status", "assigned_to_email"])
+        self.assertIn(json.dumps(date_leak["suggested_arguments"], ensure_ascii=False), date_leak["hint"])
+        self.assertEqual(json.dumps(schemas, ensure_ascii=False), original_schema)
+        self.assertEqual(_extract_tool_property_orders([None, {}, {"function": {"name": "bad"}}], {}), {})
+
+    def test_run_full_workbench_task_v2_passes_schema_property_orders_to_read_guard(self):
+        from src.evals.agent import _sanitized_tool_schemas
+        from src.tools.state import reset_state
+
+        tools = resolve_task_tools(["analytics", "crm"])
+        expected_schema, _ = _sanitized_tool_schemas(tools)
+        expected_json = json.dumps(expected_schema, ensure_ascii=False)
+        dates = {"time_min": "2023-10-18", "time_max": "2023-11-30"}
+        missing = {"assigned_to_email": "nadia.moreau@atlas.com",
+                   "follow_up_by_min": "2023-10-18", "follow_up_by_max": "2023-11-30"}
+        corrected = {"status": "Lead", "assigned_to_email": "nadia.moreau@atlas.com"}
+        for method in ("improved_2_v2", "improved_1"):
+            with self.subTest(method=method):
+                reset_state()
+                calls = [("analytics_engaged_users_count", dates),
+                         ("customer_relationship_manager_search_customers", missing),
+                         ("customer_relationship_manager_search_customers", corrected)]
+                observed_schemas = []
+                captured = {}
+
+                def fake_llm(route, system_prompt, messages, tools_schema, temperature):
+                    observed_schemas.append(json.dumps(tools_schema, ensure_ascii=False))
+                    captured["messages"] = json.loads(json.dumps(messages))
+                    index = sum(m["role"] == "assistant" for m in messages)
+                    if index == len(calls):
+                        return {"content": "Done.", "tool_calls": []}, 0
+                    name, args = calls[index]
+                    return {"content": "", "tool_calls": [{"id": str(index), "name": name, "arguments": args}]}, 0
+
+                with (
+                    patch("src.evals.agent.resolve_route", return_value=object()),
+                    patch("workbench_full_agents._generate_general_plan", return_value={}),
+                    patch("workbench_full_agents._call_structured_safe", side_effect=fake_llm),
+                ):
+                    result = run_full_workbench_task(
+                        method=method, model_name="fake", tools=tools,
+                        task="Check analytics and delete all leads assigned to nadia.moreau@atlas.com",
+                        datetime_prefix="Runtime date",
+                    )
+                self.assertTrue(result["framework_success"])
+                self.assertEqual(result["blocked_side_effect_calls"], 0)
+                self.assertTrue(all(schema == expected_json for schema in observed_schemas))
+                self.assertEqual(json.dumps(_sanitized_tool_schemas(tools)[0], ensure_ascii=False), expected_json)
+                if method == "improved_2_v2":
+                    block = json.loads(result["steps"][1]["observation"])
+                    self.assertEqual(list(block["suggested_arguments"]), ["status", "assigned_to_email"])
+                    self.assertIn('put "status" BEFORE "assigned_to_email"', block["hint"])
+                    self.assertEqual(result["steps"][1]["action_input"], missing)
+                    self.assertEqual(result["steps"][2]["action_input"], corrected)
+                    self.assertEqual(result["read_tool_calls"], 2)
+                    tool_messages = [m for m in captured["messages"] if m["role"] == "tool"]
+                    self.assertIn("suggested_arguments", tool_messages[1]["content"])
+                else:
+                    self.assertEqual(result["read_tool_calls"], 3)
+                    self.assertNotIn("suggested_arguments", result["steps"][1]["observation"])
+
+    def test_run_full_workbench_task_v2_crm_pagination_gate_nudges_once_per_capped_page(self):
+        from src.tools import customer_relationship_manager as crm
+        from src.tools.state import reset_state
+
+        final = {"content": "Done.", "tool_calls": []}
+
+        def response(calls):
+            return {"content": "", "tool_calls": [
+                {"id": str(i), "name": name, "arguments": args}
+                for i, (name, args) in enumerate(calls)
+            ]}
+
+        scenarios = (
+            ("partial_second_page", "nadia.moreau@atlas.com", "delete", True, False, 1),
+            ("two_capped_pages", "raj.patel@atlas.com", "delete", True, False, 2),
+            ("ignores_nudge", "nadia.moreau@atlas.com", "delete", False, False, 1),
+            ("notes_do_not_advance", "nadia.moreau@atlas.com", "notes", False, False, 0),
+            ("assignment_advances", "nadia.moreau@atlas.com", "assigned_to_email", True, False, 1),
+            ("reconciled_delete", "nadia.moreau@atlas.com", "delete", True, True, 1),
+            ("reconciled_assignment", "nadia.moreau@atlas.com", "assigned_to_email", True, True, 1),
+            ("reconciled_notes", "nadia.moreau@atlas.com", "notes", False, True, 0),
+        )
+        for label, assignee, mutation, finish, recover, expected_nudges in scenarios:
+            with self.subTest(label=label):
+                reset_state()
+                query = {"assigned_to_email": assignee, "status": "Lead"}
+                # Gather the scripted pages from an isolated sandbox, then reset it.
+                pages = []
+                while True:
+                    page = json.loads(crm.search_customers(**query))
+                    pages.append(page)
+                    for row in page:
+                        crm.delete_customer(customer_id=row["customer_id"])
+                    if len(page) < 5:
+                        break
+                reset_state()
+                script = []
+                action = "customer_relationship_manager_" + (
+                    "delete_customer" if mutation == "delete" else "update_customer"
+                )
+                for page_idx, page in enumerate(pages if finish else pages[:1]):
+                    script.append(response([("customer_relationship_manager_search_customers", query)]))
+                    if page:
+                        calls = []
+                        for row in page:
+                            args = {"customer_id": row["customer_id"]}
+                            if mutation != "delete":
+                                args.update(field=mutation, new_value=(
+                                    "sofia.santos@atlas.com" if mutation == "assigned_to_email" else "Reviewed"
+                                ))
+                            calls.append((action, args))
+                        script.append(response(calls))
+                    if recover and page_idx == 0:
+                        script.append(response([("reconcile_action_state", {"action_id": "act_005"})]))
+                    script.append(final)
+                script.append(final)  # A repeated final answer must not cause a loop.
+                captured = []
+
+                def fake_llm(route, system_prompt, messages, tools_schema, temperature):
+                    captured[:] = json.loads(json.dumps(messages))
+                    self.assertTrue(script, "Pagination gate exhausted the scripted responses")
+                    return script.pop(0), 0
+
+                injector = MultiToolFaultInjector(
+                    failure_phase="after_write", fail_on_call=5,
+                    target_tool="customer_relationship_manager." + (
+                        "delete_customer" if mutation == "delete" else "update_customer"
+                    ),
+                ) if recover else None
+                with (
+                    patch("src.evals.agent.resolve_route", return_value=object()),
+                    patch("workbench_full_agents._generate_general_plan", return_value={}),
+                    patch("workbench_full_agents._call_structured_safe", side_effect=fake_llm),
+                ):
+                    result = run_full_workbench_task(
+                        method="improved_2_v2", model_name="fake", tools=resolve_task_tools(["crm"]),
+                        task=f"Process all leads assigned to {assignee}; updates may assign them to sofia.santos@atlas.com",
+                        datetime_prefix="Runtime date", fault_injector=injector,
+                    )
+                nudges = [s for s in result["steps"] if s["action"] == "crm_pagination_gate_nudge"]
+                self.assertEqual(len(nudges), expected_nudges)
+                self.assertTrue(result["framework_success"])
+                self.assertEqual(result["error"], "")
+                self.assertEqual(result["steps"][-1]["action"], "Final Answer")
+                for nudge in nudges:
+                    ordered = {"status": "Lead", "assigned_to_email": assignee}
+                    self.assertIn(json.dumps(ordered), nudge["observation"])
+                    self.assertTrue(any(m["role"] == "user" and m["content"] == nudge["observation"] for m in captured))
+                if finish:
+                    self.assertEqual(json.loads(crm.search_customers(**query)), [])
+                    searches = [s for s in result["steps"] if s["action"] == "customer_relationship_manager.search_customers"]
+                    self.assertLess(len(json.loads(searches[-1]["observation"])), 5)
+                if recover:
+                    self.assertEqual(result["reconciliation_calls"], 1)
+                    self.assertEqual(result["recovery_results"][0]["status"], "confirmed_present")
+
+    def test_crm_pagination_gate_skips_no_action_and_other_methods(self):
+        from src.tools import customer_relationship_manager as crm
+        from src.tools.state import reset_state
+
+        cases = (
+            ("no_writes", "improved_2_v2", 5, 0, None),
+            ("partial_page", "improved_2_v2", 1, 1, None),
+            ("partial_mutations", "improved_2_v2", 5, 4, None),
+            ("uncertain", "improved_2_v2", 5, 5, "uncertain"),
+            ("failed", "improved_2_v2", 5, 5, "failed"),
+            ("improved_1", "improved_1", 5, 5, None),
+            ("baseline", "baseline", 5, 5, None),
+            ("last_iteration", "improved_2_v2", 5, 5, None),
+        )
+        for label, method, page_size, writes, fault in cases:
+            with self.subTest(label=label):
+                reset_state()
+                query = {"status": "Lead", "assigned_to_email": "nadia.moreau@atlas.com"}
+                page = json.loads(crm.search_customers(**query))
+                if page_size == 1:
+                    query["customer_name"] = page[0]["customer_name"]
+                script = [({"content": "", "tool_calls": [{"id": "search", "name": "customer_relationship_manager_search_customers", "arguments": query}]}, 0)]
+                if writes:
+                    script.append(({"content": "", "tool_calls": [
+                        {"id": str(i), "name": "customer_relationship_manager_delete_customer", "arguments": {"customer_id": row["customer_id"]}}
+                        for i, row in enumerate(page[:writes])
+                    ]}, 0))
+                injector = None
+                if fault:
+                    injector = MultiToolFaultInjector(failure_phase="after_write", target_tool="email.send_email")
+                    script.append(({"content": "", "tool_calls": [{"id": "send", "name": "email_send_email", "arguments": {
+                        "recipient": "nadia.moreau@atlas.com", "subject": "Update", "body": "Processed records",
+                    }}]}, 0))
+                    if fault == "failed":
+                        script.append(({"content": "", "tool_calls": [{"id": "reconcile", "name": "reconcile_action_state", "arguments": {"action_id": "act_006"}}]}, 0))
+                script.append(({"content": "Done.", "tool_calls": []}, 0))
+                with (
+                    patch("src.evals.agent.resolve_route", return_value=object()),
+                    patch("workbench_full_agents._generate_general_plan", return_value={}),
+                    patch("workbench_full_agents._call_structured_safe", side_effect=script) as llm,
+                    patch.object(GenericStateReconciler, "reconcile_action_state", return_value={"status": "unexpected_present"}),
+                ):
+                    result = run_full_workbench_task(
+                        method=method, model_name="fake", tools=resolve_task_tools(["crm", "email"]),
+                        task="Process all leads assigned to nadia.moreau@atlas.com", datetime_prefix="Runtime date",
+                        max_iterations=3 if label == "last_iteration" else 15, fault_injector=injector,
+                    )
+                self.assertNotIn("crm_pagination_gate_nudge", [s["action"] for s in result["steps"]])
+                self.assertEqual(result["steps"][-1]["action"], "Final Answer")
+                self.assertEqual(llm.call_count, len(script))
+                if fault:
+                    self.assertFalse(result["framework_success"])
+                    self.assertEqual(result["has_uncertain_actions"], fault == "uncertain")
+                    self.assertEqual(result["has_failed_actions"], fault == "failed")
+                else:
+                    self.assertTrue(result["framework_success"])
 
 
 if __name__ == "__main__":
