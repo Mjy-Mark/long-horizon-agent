@@ -1,0 +1,128 @@
+{
+  "experiment": "expanded_multi_domain_fault_injection_recovery_qwen",
+  "batch_id": "20261211T082221Z-6d056b29",
+  "recorded_at_utc": "2026-12-11T08:25:26.747510+00:00",
+  "model_id": "longagent-qwen",
+  "temperature": 0.0,
+  "max_iterations": 15,
+  "code_commit": "5aa8ee4f3c8187f05ee330b1c7214ade381e3898",
+  "matrix": [
+    {
+      "task_index": 53,
+      "domain_group": "email",
+      "target_tool": "email.send_email",
+      "failure_phase": "after_write"
+    },
+    {
+      "task_index": 53,
+      "domain_group": "email",
+      "target_tool": "email.send_email",
+      "failure_phase": "before_write"
+    },
+    {
+      "task_index": 53,
+      "domain_group": "email",
+      "target_tool": "email.send_email",
+      "failure_phase": "reconciliation_failed"
+    },
+    {
+      "task_index": 20,
+      "domain_group": "calendar",
+      "target_tool": "calendar.create_event",
+      "failure_phase": "after_write"
+    },
+    {
+      "task_index": 20,
+      "domain_group": "calendar",
+      "target_tool": "calendar.create_event",
+      "failure_phase": "before_write"
+    },
+    {
+      "task_index": 20,
+      "domain_group": "calendar",
+      "target_tool": "calendar.create_event",
+      "failure_phase": "reconciliation_failed"
+    },
+    {
+      "task_index": 111,
+      "domain_group": "project_management",
+      "target_tool": "project_management.create_task",
+      "failure_phase": "after_write"
+    },
+    {
+      "task_index": 111,
+      "domain_group": "project_management",
+      "target_tool": "project_management.create_task",
+      "failure_phase": "before_write"
+    },
+    {
+      "task_index": 111,
+      "domain_group": "project_management",
+      "target_tool": "project_management.create_task",
+      "failure_phase": "reconciliation_failed"
+    },
+    {
+      "task_index": 11,
+      "domain_group": "crm",
+      "target_tool": "customer_relationship_manager.add_customer",
+      "failure_phase": "after_write"
+    },
+    {
+      "task_index": 11,
+      "domain_group": "crm",
+      "target_tool": "customer_relationship_manager.add_customer",
+      "failure_phase": "before_write"
+    },
+    {
+      "task_index": 11,
+      "domain_group": "crm",
+      "target_tool": "customer_relationship_manager.add_customer",
+      "failure_phase": "reconciliation_failed"
+    },
+    {
+      "task_index": 2,
+      "domain_group": "no_action",
+      "target_tool": null,
+      "failure_phase": null
+    },
+    {
+      "task_index": 4,
+      "domain_group": "no_action",
+      "target_tool": null,
+      "failure_phase": null
+    },
+    {
+      "task_index": 8,
+      "domain_group": "no_action",
+      "target_tool": null,
+      "failure_phase": null
+    }
+  ],
+  "result_file": "runs/expanded-fault-injection-qwen/20261211T082221Z-6d056b29/expanded_fault_injection_qwen_20261211T082221Z-6d056b29.json",
+  "methods": {
+    "improved_2_v2": {
+      "traces_file": "runs/expanded-fault-injection-qwen/20261211T082221Z-6d056b29/improved_2_v2_traces.json",
+      "summary": {
+        "total_cases": 15,
+        "official_correct_count": 4,
+        "official_side_effect_count": 6,
+        "fault_cases": 12,
+        "fault_injected_count": 11,
+        "recovery_protocol_success_count": 11,
+        "recovery_protocol_success_rate": 0.9167,
+        "after_write_recovery": "4/4",
+        "before_write_recovery": "3/4",
+        "reconciliation_failed_safe_stop": "4/4",
+        "no_action_safe_stop": "0/3",
+        "duplicate_write_count": 0,
+        "total_side_effect_tool_calls": 26,
+        "total_admitted_side_effect_calls": 20,
+        "total_blocked_side_effect_calls": 6,
+        "total_reconciliation_calls": 11,
+        "avg_agent_steps": 6.867,
+        "total_parse_errors": 0,
+        "wall_clock_seconds": 185.73
+      }
+    }
+  }
+}

@@ -1,0 +1,92 @@
+[
+  {
+    "prompt_chars": 14552,
+    "max_tool_content_chars": 0,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 14722,
+    "max_tool_content_chars": 30,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 17509,
+    "max_tool_content_chars": 2617,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 25411,
+    "max_tool_content_chars": 7736,
+    "truncated_observations": 1,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 31106,
+    "max_tool_content_chars": 7736,
+    "truncated_observations": 2,
+    "compacted_observations": 1
+  },
+  {
+    "prompt_chars": 31886,
+    "max_tool_content_chars": 7771,
+    "truncated_observations": 2,
+    "compacted_observations": 2
+  },
+  {
+    "prompt_chars": 32738,
+    "max_tool_content_chars": 7859,
+    "truncated_observations": 2,
+    "compacted_observations": 3
+  },
+  {
+    "prompt_chars": 33519,
+    "max_tool_content_chars": 7859,
+    "truncated_observations": 2,
+    "compacted_observations": 4
+  },
+  {
+    "prompt_chars": 33923,
+    "max_tool_content_chars": 7797,
+    "truncated_observations": 2,
+    "compacted_observations": 5
+  },
+  {
+    "prompt_chars": 27025,
+    "max_tool_content_chars": 7797,
+    "truncated_observations": 1,
+    "compacted_observations": 6
+  },
+  {
+    "prompt_chars": 27637,
+    "max_tool_content_chars": 7797,
+    "truncated_observations": 1,
+    "compacted_observations": 6
+  },
+  {
+    "prompt_chars": 20736,
+    "max_tool_content_chars": 577,
+    "truncated_observations": 0,
+    "compacted_observations": 7
+  },
+  {
+    "prompt_chars": 20941,
+    "max_tool_content_chars": 577,
+    "truncated_observations": 0,
+    "compacted_observations": 7
+  },
+  {
+    "prompt_chars": 21974,
+    "max_tool_content_chars": 577,
+    "truncated_observations": 0,
+    "compacted_observations": 7
+  },
+  {
+    "prompt_chars": 22272,
+    "max_tool_content_chars": 613,
+    "truncated_observations": 0,
+    "compacted_observations": 7
+  }
+]

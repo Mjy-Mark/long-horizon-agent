@@ -1,0 +1,58 @@
+[improved_2_v2] Progress: 20/210 (185.7s elapsed)
+[improved_2_v2] Progress: 40/210 (387.4s elapsed)
+[improved_2_v2] Progress: 60/210 (546.7s elapsed)
+[improved_2_v2] Progress: 80/210 (704.3s elapsed)
+[improved_2_v2] Progress: 100/210 (913.7s elapsed)
+[improved_2_v2] Progress: 120/210 (1139.1s elapsed)
+[improved_2_v2] Progress: 140/210 (1380.6s elapsed)
+[improved_2_v2] Progress: 160/210 (1723.2s elapsed)
+[improved_2_v2] Progress: 180/210 (2062.0s elapsed)
+[improved_2_v2] Progress: 200/210 (2490.4s elapsed)
+[improved_2_v2] Progress: 210/210 (2684.1s elapsed)
+{
+  "batch_id": "20261211-qwen14b-v2-final",
+  "manifest_path": "/home/mark/mydata/ws/long-horizon-agent/experiments/manifests/official_workbench_210_improved_2_v2_20261211.json",
+  "methods": {
+    "improved_2_v2": {
+      "result_file": "experiments/results/official_workbench_210_improved_2_v2_20261211-qwen14b-v2-final.json",
+      "predictions_csv": "runs/official-workbench-210/20261211-qwen14b-v2-final/improved_2_v2_predictions.csv",
+      "summary": {
+        "total_tasks": 210,
+        "num_correct": 73,
+        "official_accuracy_pct": 34.76,
+        "task_success_rate": 0.3476,
+        "num_incorrect": 137,
+        "errors_without_side_effects": 16,
+        "errors_without_side_effects_pct": 7.62,
+        "errors_with_side_effects": 121,
+        "errors_with_side_effects_pct": 57.62,
+        "num_framework_errors": 8,
+        "no_action_tasks": {
+          "correct": 2,
+          "total": 41,
+          "accuracy_pct": 4.88
+        },
+        "non_zero_action_tasks": {
+          "correct": 71,
+          "total": 169,
+          "accuracy_pct": 42.01
+        },
+        "two_or_more_action_tasks": {
+          "correct": 17,
+          "total": 46,
+          "accuracy_pct": 36.96
+        },
+        "avg_tool_calls": 6.976,
+        "avg_read_tool_calls": 2.981,
+        "avg_side_effect_tool_calls": 3.51,
+        "avg_admitted_side_effect_calls": 1.933,
+        "total_blocked_side_effect_calls": 331,
+        "total_reconciliation_calls": 0,
+        "avg_agent_steps": 8.052,
+        "total_parse_errors": 0,
+        "total_elapsed_seconds": 4339.54,
+        "wall_clock_seconds": 2684.07
+      }
+    }
+  }
+}

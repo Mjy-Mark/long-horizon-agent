@@ -1,0 +1,38 @@
+[
+  {
+    "prompt_chars": 14262,
+    "max_tool_content_chars": 0,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 14842,
+    "max_tool_content_chars": 390,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 15481,
+    "max_tool_content_chars": 390,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 16597,
+    "max_tool_content_chars": 892,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 16942,
+    "max_tool_content_chars": 892,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 17270,
+    "max_tool_content_chars": 892,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  }
+]

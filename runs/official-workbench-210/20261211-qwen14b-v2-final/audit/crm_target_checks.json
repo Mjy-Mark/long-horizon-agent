@@ -1,0 +1,44 @@
+[
+  {
+    "index": 140,
+    "actual": 7,
+    "expected": 7,
+    "exact_target_ids": true,
+    "non_lead_deleted": 0
+  },
+  {
+    "index": 141,
+    "actual": 6,
+    "expected": 6,
+    "exact_target_ids": true,
+    "non_lead_deleted": 0
+  },
+  {
+    "index": 142,
+    "actual": 10,
+    "expected": 10,
+    "exact_target_ids": true,
+    "non_lead_deleted": 0
+  },
+  {
+    "index": 144,
+    "actual": 11,
+    "expected": 11,
+    "exact_target_ids": true,
+    "non_lead_deleted": 0
+  },
+  {
+    "index": 148,
+    "actual": 8,
+    "expected": 8,
+    "exact_target_ids": true,
+    "non_lead_deleted": 0
+  },
+  {
+    "index": 181,
+    "actual": 7,
+    "expected": 7,
+    "exact_target_ids": true,
+    "non_lead_deleted": 0
+  }
+]

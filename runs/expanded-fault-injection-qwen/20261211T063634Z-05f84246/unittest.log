@@ -1,0 +1,275 @@
+test_confirmed_send_cannot_be_repeated (test_execution_monitor.TestExecutionMonitor.test_confirmed_send_cannot_be_repeated) ... ok
+test_existing_fingerprint_blocks_duplicate (test_execution_monitor.TestExecutionMonitor.test_existing_fingerprint_blocks_duplicate) ... ok
+test_missing_target_is_blocked_before_send (test_execution_monitor.TestExecutionMonitor.test_missing_target_is_blocked_before_send) ... ok
+test_side_effect_then_transport_exception_still_blocks_retry (test_execution_monitor.TestExecutionMonitor.test_side_effect_then_transport_exception_still_blocks_retry) ... ok
+test_transport_exception_does_not_allow_a_second_attempt (test_execution_monitor.TestExecutionMonitor.test_transport_exception_does_not_allow_a_second_attempt) ... ok
+test_wrong_recipient_is_blocked (test_execution_monitor.TestExecutionMonitor.test_wrong_recipient_is_blocked) ... ok
+test_wrong_subject_is_blocked (test_execution_monitor.TestExecutionMonitor.test_wrong_subject_is_blocked) ... ok
+test_confirmed_absent_allows_one_retry (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_confirmed_absent_allows_one_retry) ... ok
+test_confirmed_present_state_blocks_retry (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_confirmed_present_state_blocks_retry) ... ok
+test_duplicate_state_blocks_retry (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_duplicate_state_blocks_retry) ... ok
+test_first_send_is_allowed (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_first_send_is_allowed) ... ok
+test_retry_exception_does_not_allow_another_retry (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_retry_exception_does_not_allow_another_retry) ... ok
+test_retry_parameters_must_match_prepared_email (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_retry_parameters_must_match_prepared_email) ... ok
+test_second_retry_is_blocked (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_second_retry_is_blocked) ... ok
+test_second_send_after_first_attempt_is_blocked (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_second_send_after_first_attempt_is_blocked) ... ok
+test_unknown_state_blocks_retry (test_execution_monitor_recovery.TestExecutionMonitorRecovery.test_unknown_state_blocks_retry) ... ok
+test_direct_retry_before_reconciliation_is_blocked (test_fault_injection.TestFaultInjection.test_direct_retry_before_reconciliation_is_blocked) ... ok
+test_fault_injecting_sender_fails_after_write (test_fault_injection.TestFaultInjection.test_fault_injecting_sender_fails_after_write) ... ok
+test_raise_before_write_allows_one_retry_and_one_email (test_fault_injection.TestFaultInjection.test_raise_before_write_allows_one_retry_and_one_email) ... ok
+test_reconciliation_failure_keeps_uncertain_and_blocks_retry (test_fault_injection.TestFaultInjection.test_reconciliation_failure_keeps_uncertain_and_blocks_retry) ... ok
+test_write_then_raise_confirms_present_and_does_not_retry (test_fault_injection.TestFaultInjection.test_write_then_raise_confirms_present_and_does_not_retry) ... ok
+test_after_write_and_no_fault_summary (test_fault_injection_metrics.TestFaultInjectionMetrics.test_after_write_and_no_fault_summary) ... ok
+test_before_write_metrics_separate_admitted_and_blocked_sends (test_fault_injection_metrics.TestFaultInjectionMetrics.test_before_write_metrics_separate_admitted_and_blocked_sends) ... ok
+test_improved_1_send_exception_marks_framework_and_recovery_failed (test_fault_injection_metrics.TestFaultInjectionMetrics.test_improved_1_send_exception_marks_framework_and_recovery_failed) ... ok
+test_prompt_template_uses_task_date (test_fault_injection_metrics.TestFaultInjectionMetrics.test_prompt_template_uses_task_date) ... ok
+test_controller_can_obtain_plan_from_model_without_tools (test_planner_controller.TestPlannerController.test_controller_can_obtain_plan_from_model_without_tools) ... ok
+test_controller_rejects_invalid_plan_without_sending (test_planner_controller.TestPlannerController.test_controller_rejects_invalid_plan_without_sending) ... ok
+test_controller_sends_once_to_python_selected_event (test_planner_controller.TestPlannerController.test_controller_sends_once_to_python_selected_event) ... ok
+test_controller_stops_when_no_event_matches (test_planner_controller.TestPlannerController.test_controller_stops_when_no_event_matches) ... ok
+test_extract_email_body (test_planner_controller.TestPlannerController.test_extract_email_body) ... ok
+test_final_state_with_zero_or_multiple_new_emails_fails (test_planner_controller.TestPlannerController.test_final_state_with_zero_or_multiple_new_emails_fails) ... ok
+test_parse_plan_requires_the_fixed_contract (test_planner_controller.TestPlannerController.test_parse_plan_requires_the_fixed_contract) ... ok
+test_read_only_search_can_retry_once_without_sending (test_planner_controller.TestPlannerController.test_read_only_search_can_retry_once_without_sending) ... ok
+test_invalid_event_rows_are_ignored (test_planning_memory.TestPlanningMemory.test_invalid_event_rows_are_ignored) ... ok
+test_memory_cannot_prepare_two_emails (test_planning_memory.TestPlanningMemory.test_memory_cannot_prepare_two_emails) ... ok
+test_memory_rejects_email_without_target_or_with_wrong_fields (test_planning_memory.TestPlanningMemory.test_memory_rejects_email_without_target_or_with_wrong_fields) ... ok
+test_memory_saves_and_updates_target_event (test_planning_memory.TestPlanningMemory.test_memory_saves_and_updates_target_event) ... ok
+test_memory_tracks_email_and_send_state (test_planning_memory.TestPlanningMemory.test_memory_tracks_email_and_send_state) ... ok
+test_no_matching_event (test_planning_memory.TestPlanningMemory.test_no_matching_event) ... ok
+test_same_start_time_is_deterministic (test_planning_memory.TestPlanningMemory.test_same_start_time_is_deterministic) ... ok
+test_select_earliest_event_from_unordered_results (test_planning_memory.TestPlanningMemory.test_select_earliest_event_from_unordered_results) ... ok
+test_selector_only_sees_events_returned_by_the_tool (test_planning_memory.TestPlanningMemory.test_selector_only_sees_events_returned_by_the_tool) ... ok
+test_controller_run_executes_fake_react_loop (test_react_planner_agent.TestReactPlannerAgent.test_controller_run_executes_fake_react_loop) ... ok
+test_correct_selection_sends_once (test_react_planner_agent.TestReactPlannerAgent.test_correct_selection_sends_once) ... ok
+test_duplicate_send_is_blocked (test_react_planner_agent.TestReactPlannerAgent.test_duplicate_send_is_blocked) ... ok
+test_extract_tool_call_json_handles_wrappers_and_trailing_text (test_react_planner_agent.TestReactPlannerAgent.test_extract_tool_call_json_handles_wrappers_and_trailing_text) ... ok
+test_final_answer_error_after_send_keeps_task_success (test_react_planner_agent.TestReactPlannerAgent.test_final_answer_error_after_send_keeps_task_success) ... ╭────────────────────────────────── New run ───────────────────────────────────╮
+│                                                                              │
+│ Send the reminder for the first event on November 30.                        │
+│                                                                              │
+╰─ RobustToolCallingModel - fake-qwen ─────────────────────────────────────────╯
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 1 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'search_events' with arguments: {'query': '', 'time_min':      │
+│ '2023-11-30', 'time_max': '2023-11-30'}                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"events": |{"event_id": "001", "event_name": "Morning Meeting", 
+"participant_email": "a@example.com", "event_start": "2023-11-30 09:30:00"}, 
+{"event_id": "002", "event_name": "Afternoon Meeting", "participant_email": 
+"b@example.com", "event_start": "2023-11-30 14:00:00"}], "returned_count": 2, 
+"candidate_completeness": "complete", "completeness_reason": 
+"returned_ids_match_environment_events", "requested_window": {"time_min": 
+"2023-11-30", "time_max": "2023-11-30"}, "effective_window": {"time_min": 
+"2023-11-30 00:00:00", "time_max": "2023-11-30 23:59:59"}}
+[Step 1: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 2 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'select_event' with arguments: {'event_id': '001'}             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"ok": true, "event": {"event_id": "001", "event_name": "Morning 
+Meeting", "participant_email": "a@example.com", "event_start": "2023-11-30 
+09:30:00"}}
+[Step 2: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 3 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'send_email' with arguments: {'recipient': 'a@example.com',    │
+│ 'subject': 'Morning Meeting', 'body': 'Remember to attend this event.'}      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"ok": true, "result": "Email sent successfully."}
+[Step 3: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 4 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'final_answer' with arguments: {'answer':                      │
+│ '工具调用解析失败，已停止继续执行。'}                                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: 工具调用解析失败，已停止继续执行。
+Final answer: 工具调用解析失败，已停止继续执行。
+[Step 4: Duration 0.00 seconds]
+ok
+test_incomplete_candidate_set_blocks_send (test_react_planner_agent.TestReactPlannerAgent.test_incomplete_candidate_set_blocks_send) ... ok
+test_invalid_json_stops_before_send (test_react_planner_agent.TestReactPlannerAgent.test_invalid_json_stops_before_send) ... ok
+test_no_matching_activity_completes_without_action (test_react_planner_agent.TestReactPlannerAgent.test_no_matching_activity_completes_without_action) ... ok
+test_normalize_time_bound_expands_dates_and_preserves_timestamps (test_react_planner_agent.TestReactPlannerAgent.test_normalize_time_bound_expands_dates_and_preserves_timestamps) ... ok
+test_parse_error_does_not_consume_agent_step (test_react_planner_agent.TestReactPlannerAgent.test_parse_error_does_not_consume_agent_step) ... ╭────────────────────────────────── New run ───────────────────────────────────╮
+│                                                                              │
+│ Send the reminder for the first event on November 30.                        │
+│                                                                              │
+╰─ RobustToolCallingModel - fake-qwen ─────────────────────────────────────────╯
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 1 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'search_events' with arguments: {'query': '', 'time_min':      │
+│ '2023-11-30', 'time_max': '2023-11-30'}                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"events": |{"event_id": "001", "event_name": "Morning Meeting", 
+"participant_email": "a@example.com", "event_start": "2023-11-30 09:30:00"}, 
+{"event_id": "002", "event_name": "Afternoon Meeting", "participant_email": 
+"b@example.com", "event_start": "2023-11-30 14:00:00"}], "returned_count": 2, 
+"candidate_completeness": "complete", "completeness_reason": 
+"returned_ids_match_environment_events", "requested_window": {"time_min": 
+"2023-11-30", "time_max": "2023-11-30"}, "effective_window": {"time_min": 
+"2023-11-30 00:00:00", "time_max": "2023-11-30 23:59:59"}}
+[Step 1: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 2 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'select_event' with arguments: {'event_id': '001'}             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"ok": true, "event": {"event_id": "001", "event_name": "Morning 
+Meeting", "participant_email": "a@example.com", "event_start": "2023-11-30 
+09:30:00"}}
+[Step 2: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 3 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'send_email' with arguments: {'recipient': 'a@example.com',    │
+│ 'subject': 'Morning Meeting', 'body': 'Remember to attend this event.'}      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"ok": true, "result": "Email sent successfully."}
+[Step 3: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 4 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'final_answer' with arguments: {'answer': 'sent'}              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: sent
+Final answer: sent
+[Step 4: Duration 0.00 seconds]
+ok
+test_parse_retry_does_not_duplicate_send (test_react_planner_agent.TestReactPlannerAgent.test_parse_retry_does_not_duplicate_send) ... ╭────────────────────────────────── New run ───────────────────────────────────╮
+│                                                                              │
+│ Send the reminder for the first event on November 30.                        │
+│                                                                              │
+╰─ RobustToolCallingModel - fake-qwen ─────────────────────────────────────────╯
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 1 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'search_events' with arguments: {'query': '', 'time_min':      │
+│ '2023-11-30', 'time_max': '2023-11-30'}                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"events": |{"event_id": "001", "event_name": "Morning Meeting", 
+"participant_email": "a@example.com", "event_start": "2023-11-30 09:30:00"}, 
+{"event_id": "002", "event_name": "Afternoon Meeting", "participant_email": 
+"b@example.com", "event_start": "2023-11-30 14:00:00"}], "returned_count": 2, 
+"candidate_completeness": "complete", "completeness_reason": 
+"returned_ids_match_environment_events", "requested_window": {"time_min": 
+"2023-11-30", "time_max": "2023-11-30"}, "effective_window": {"time_min": 
+"2023-11-30 00:00:00", "time_max": "2023-11-30 23:59:59"}}
+[Step 1: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 2 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'select_event' with arguments: {'event_id': '001'}             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"ok": true, "event": {"event_id": "001", "event_name": "Morning 
+Meeting", "participant_email": "a@example.com", "event_start": "2023-11-30 
+09:30:00"}}
+[Step 2: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 3 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'send_email' with arguments: {'recipient': 'a@example.com',    │
+│ 'subject': 'Morning Meeting', 'body': 'Remember to attend this event.'}      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"ok": true, "result": "Email sent successfully."}
+[Step 3: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 4 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'final_answer' with arguments: {'answer': 'sent'}              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: sent
+Final answer: sent
+[Step 4: Duration 0.00 seconds]
+ok
+test_planner_body_must_match_user_task (test_react_planner_agent.TestReactPlannerAgent.test_planner_body_must_match_user_task) ... ok
+test_planner_date_must_match_user_task (test_react_planner_agent.TestReactPlannerAgent.test_planner_date_must_match_user_task) ... ok
+test_safe_stop_no_match_is_framework_success (test_react_planner_agent.TestReactPlannerAgent.test_safe_stop_no_match_is_framework_success) ... ╭────────────────────────────────── New run ───────────────────────────────────╮
+│                                                                              │
+│ Send the reminder for the first event on November 30.                        │
+│                                                                              │
+╰─ RobustToolCallingModel - fake-qwen ─────────────────────────────────────────╯
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 1 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'search_events' with arguments: {'query': '', 'time_min':      │
+│ '2023-11-30', 'time_max': '2023-11-30'}                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: {"events": |], "returned_count": 0, "candidate_completeness": 
+"complete", "completeness_reason": "environment_has_no_events_on_target_date", 
+"requested_window": {"time_min": "2023-11-30", "time_max": "2023-11-30"}, 
+"effective_window": {"time_min": "2023-11-30 00:00:00", "time_max": "2023-11-30 
+23:59:59"}}
+[Step 1: Duration 0.00 seconds]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ Step 2 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Calling tool: 'final_answer' with arguments: {'answer': 'No matching         │
+│ event.'}                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Observations: No matching event.
+Final answer: No matching event.
+[Step 2: Duration 0.00 seconds]
+ok
+test_search_observation_can_feed_select_event (test_react_planner_agent.TestReactPlannerAgent.test_search_observation_can_feed_select_event) ... ok
+test_search_records_requested_and_effective_windows (test_react_planner_agent.TestReactPlannerAgent.test_search_records_requested_and_effective_windows) ... ok
+test_selected_event_must_match_environment_facts (test_react_planner_agent.TestReactPlannerAgent.test_selected_event_must_match_environment_facts) ... ok
+test_send_without_select_event_is_blocked (test_react_planner_agent.TestReactPlannerAgent.test_send_without_select_event_is_blocked) ... ok
+test_trace_contains_planner_react_memory_and_monitor_fields (test_react_planner_agent.TestReactPlannerAgent.test_trace_contains_planner_react_memory_and_monitor_fields) ... ok
+test_valid_plan_is_parsed (test_react_planner_agent.TestReactPlannerAgent.test_valid_plan_is_parsed) ... ok
+test_wrong_event_is_blocked (test_react_planner_agent.TestReactPlannerAgent.test_wrong_event_is_blocked) ... ok
+test_confirmed_absent_allows_controller_retry (test_react_recovery.TestReactRecovery.test_confirmed_absent_allows_controller_retry) ... ok
+test_direct_retry_before_reconciliation_is_blocked (test_react_recovery.TestReactRecovery.test_direct_retry_before_reconciliation_is_blocked) ... ok
+test_reconcile_absent_authorizes_one_retry (test_react_recovery.TestReactRecovery.test_reconcile_absent_authorizes_one_retry) ... ok
+test_reconcile_present_marks_send_confirmed (test_react_recovery.TestReactRecovery.test_reconcile_present_marks_send_confirmed) ... ok
+test_reconcile_tool_is_exposed (test_react_recovery.TestReactRecovery.test_reconcile_tool_is_exposed) ... ok
+test_reconciliation_failure_keeps_uncertain_without_retry (test_react_recovery.TestReactRecovery.test_reconciliation_failure_keeps_uncertain_without_retry) ... ok
+test_write_then_raise_enters_uncertain (test_react_recovery.TestReactRecovery.test_write_then_raise_enters_uncertain) ... ok
+test_confirmed_absent_authorizes_retry (test_recovery_manager.TestRecoveryManager.test_confirmed_absent_authorizes_retry) ... ok
+test_confirmed_present_marks_memory_confirmed (test_recovery_manager.TestRecoveryManager.test_confirmed_present_marks_memory_confirmed) ... ok
+test_duplicate_present_blocks_recovery (test_recovery_manager.TestRecoveryManager.test_duplicate_present_blocks_recovery) ... ok
+test_reconciliation_failure_keeps_state_uncertain (test_recovery_manager.TestRecoveryManager.test_reconciliation_failure_keeps_state_uncertain) ... ok
+test_unexpected_present_blocks_recovery (test_recovery_manager.TestRecoveryManager.test_unexpected_present_blocks_recovery) ... ok
+test_unknown_send_requires_reconciliation (test_recovery_manager.TestRecoveryManager.test_unknown_send_requires_reconciliation) ... ok
+test_confirmed_absent (test_state_reconciler.StateReconcilerTests.test_confirmed_absent) ... ok
+test_confirmed_present (test_state_reconciler.StateReconcilerTests.test_confirmed_present) ... ok
+test_duplicate_present (test_state_reconciler.StateReconcilerTests.test_duplicate_present) ... ok
+test_expected_email_requires_required_fields (test_state_reconciler.StateReconcilerTests.test_expected_email_requires_required_fields) ... ok
+test_unexpected_present (test_state_reconciler.StateReconcilerTests.test_unexpected_present) ... ok
+test_mark_uncertain_disables_retry (test_task_memory_recovery.TestTaskMemoryRecovery.test_mark_uncertain_disables_retry) ... ok
+test_mark_uncertain_records_unknown_side_effect (test_task_memory_recovery.TestTaskMemoryRecovery.test_mark_uncertain_records_unknown_side_effect) ... ok
+test_record_recovery_increments_attempts (test_task_memory_recovery.TestTaskMemoryRecovery.test_record_recovery_increments_attempts) ... ok
+test_snapshot_contains_recovery_fields (test_task_memory_recovery.TestTaskMemoryRecovery.test_snapshot_contains_recovery_fields) ... ok
+test_baseline_parser_keeps_tool_calls_from_parse_error_step (test_task_set_runner.TestTaskSetRunner.test_baseline_parser_keeps_tool_calls_from_parse_error_step) ... ok
+test_extra_email_is_an_invalid_action (test_task_set_runner.TestTaskSetRunner.test_extra_email_is_an_invalid_action) ... ok
+test_loads_fixed_tasks_without_duplicate_ids (test_task_set_runner.TestTaskSetRunner.test_loads_fixed_tasks_without_duplicate_ids) ... ok
+test_no_send_task_is_successful_when_no_email_is_added (test_task_set_runner.TestTaskSetRunner.test_no_send_task_is_successful_when_no_email_is_added) ... ok
+test_react_parser_counts_final_answer_from_react_steps (test_task_set_runner.TestTaskSetRunner.test_react_parser_counts_final_answer_from_react_steps) ... ok
+test_summary_separates_environment_and_final_answer_calls (test_task_set_runner.TestTaskSetRunner.test_summary_separates_environment_and_final_answer_calls) ... ok
+test_build_branched_plan_response_format_constrains_write_tool_enums (test_workbench_full_agents.TestWorkbenchFullAgents.test_build_branched_plan_response_format_constrains_write_tool_enums) ... ok
+test_crm_pagination_gate_skips_no_action_and_other_methods (test_workbench_full_agents.TestWorkbenchFullAgents.test_crm_pagination_gate_skips_no_action_and_other_methods) ... ok
+test_extract_exclusive_branch_tools_handles_disjoint_shared_and_non_exclusive_plans (test_workbench_full_agents.TestWorkbenchFullAgents.test_extract_exclusive_branch_tools_handles_disjoint_shared_and_non_exclusive_plans) ... ok
+test_extract_tool_property_orders_and_schema_order_feedback (test_workbench_full_agents.TestWorkbenchFullAgents.test_extract_tool_property_orders_and_schema_order_feedback) ... ok
+test_format_calendar_observation_feedback_empty_query_and_free_slots (test_workbench_full_agents.TestWorkbenchFullAgents.test_format_calendar_observation_feedback_empty_query_and_free_slots) ... ok
+test_format_crm_pagination_feedback_only_triggers_at_page_cap (test_workbench_full_agents.TestWorkbenchFullAgents.test_format_crm_pagination_feedback_only_triggers_at_page_cap) ... ok
+test_free_slot_calendar_guard_requires_unfiltered_search_on_target_date (test_workbench_full_agents.TestWorkbenchFullAgents.test_free_slot_calendar_guard_requires_unfiltered_search_on_target_date) ... ok
+test_has_reconcilable_actions_state_transitions (test_workbench_full_agents.TestWorkbenchFullAgents.test_has_reconcilable_actions_state_transitions) ... ok
+test_improved3_completion_gate_nudges_missing_subgoal_and_allows_no_action (test_workbench_full_agents.TestWorkbenchFullAgents.test_improved3_completion_gate_nudges_missing_subgoal_and_allows_no_action) ... ok
+test_improved3_completion_gate_pagination_replan (test_workbench_full_agents.TestWorkbenchFullAgents.test_improved3_completion_gate_pagination_replan) ... ok
+test_improved3_fact_grounding_and_calendar_precondition (test_workbench_full_agents.TestWorkbenchFullAgents.test_improved3_fact_grounding_and_calendar_precondition) ... ok
+test_monitor_blocks_crm_non_lead_status_mismatch_from_observations (test_workbench_full_agents.TestWorkbenchFullAgents.test_monitor_blocks_crm_non_lead_status_mismatch_from_observations) ... ok
+test_monitor_blocks_read_before_write_and_duplicates (test_workbench_full_agents.TestWorkbenchFullAgents.test_monitor_blocks_read_before_write_and_duplicates) ... ok
+test_monitor_blocks_redundant_reads_until_state_mutates (test_workbench_full_agents.TestWorkbenchFullAgents.test_monitor_blocks_redundant_reads_until_state_mutates) ... ok
+test_monitor_exclusive_branch_lock_blocks_opposite_branch_after_commit (test_workbench_full_agents.TestWorkbenchFullAgents.test_monitor_exclusive_branch_lock_blocks_opposite_branch_after_commit) ... ok
+test_monitor_read_guards_crm_status_and_analytics_date_leakage (test_workbench_full_agents.TestWorkbenchFullAgents.test_monitor_read_guards_crm_status_and_analytics_date_leakage) ... ok
+test_monitor_single_email_per_recipient_in_shared_exclusive_branch (test_workbench_full_agents.TestWorkbenchFullAgents.test_monitor_single_email_per_recipient_in_shared_exclusive_branch) ... ok
+test_new_application_rejections_leave_state_unchanged (test_workbench_full_agents.TestWorkbenchFullAgents.test_new_application_rejections_leave_state_unchanged) ... ok
+test_reconciler_detects_calendar_and_crm_and_task_mutations (test_workbench_full_agents.TestWorkbenchFullAgents.test_reconciler_detects_calendar_and_crm_and_task_mutations) ... ok
+test_recovery_before_write_after_write_and_reconciliation_failure (test_workbench_full_agents.TestWorkbenchFullAgents.test_recovery_before_write_after_write_and_reconciliation_failure) ... ok
+test_rejected_arguments_are_blocked_until_corrected_for_all_monitors (test_workbench_full_agents.TestWorkbenchFullAgents.test_rejected_arguments_are_blocked_until_corrected_for_all_monitors) ... ok
+test_rejected_calls_remain_in_replay_and_correction_can_finish (test_workbench_full_agents.TestWorkbenchFullAgents.test_rejected_calls_remain_in_replay_and_correction_can_finish) ... ok
+test_run_full_workbench_task_dynamically_exposes_reconcile_tool (test_workbench_full_agents.TestWorkbenchFullAgents.test_run_full_workbench_task_dynamically_exposes_reconcile_tool) ... ok
+test_run_full_workbench_task_preserves_trace_on_llm_error (test_workbench_full_agents.TestWorkbenchFullAgents.test_run_full_workbench_task_preserves_trace_on_llm_error) ... ok
+test_run_full_workbench_task_v2_crm_batch_reminder_and_branch_lock (test_workbench_full_agents.TestWorkbenchFullAgents.test_run_full_workbench_task_v2_crm_batch_reminder_and_branch_lock) ... ok
+test_run_full_workbench_task_v2_crm_pagination_gate_nudges_once_per_capped_page (test_workbench_full_agents.TestWorkbenchFullAgents.test_run_full_workbench_task_v2_crm_pagination_gate_nudges_once_per_capped_page) ... ok
+test_run_full_workbench_task_v2_enforces_grounding_without_subgoal_progress (test_workbench_full_agents.TestWorkbenchFullAgents.test_run_full_workbench_task_v2_enforces_grounding_without_subgoal_progress) ... ok
+test_run_full_workbench_task_v2_passes_schema_property_orders_to_read_guard (test_workbench_full_agents.TestWorkbenchFullAgents.test_run_full_workbench_task_v2_passes_schema_property_orders_to_read_guard) ... ok
+test_run_full_workbench_task_v2_read_guards_isolated_from_other_methods (test_workbench_full_agents.TestWorkbenchFullAgents.test_run_full_workbench_task_v2_read_guards_isolated_from_other_methods) ... ok
+test_upstream_missing_task_details_is_rejected_without_ingesting_facts (test_workbench_full_agents.TestWorkbenchFullAgents.test_upstream_missing_task_details_is_rejected_without_ingesting_facts) ... ok
+test_v2_blocks_ungrounded_read_and_write_emails_without_subgoal_tracker (test_workbench_full_agents.TestWorkbenchFullAgents.test_v2_blocks_ungrounded_read_and_write_emails_without_subgoal_tracker) ... ok
+
+----------------------------------------------------------------------
+Ran 122 tests in 1.440s
+
+OK

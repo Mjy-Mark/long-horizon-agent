@@ -1,0 +1,20 @@
+{
+  "mode": "fault",
+  "argv": [
+    "/home/mark/mydata/ws/long-horizon-agent/experiments/run_expanded_fault_injection_eval.py",
+    "--methods",
+    "improved_2_v2",
+    "--model",
+    "longagent-qwen",
+    "--workers",
+    "2",
+    "--max-iterations",
+    "15",
+    "--temperature",
+    "0"
+  ],
+  "started_at_utc": "2026-12-11T06:36:34.002899+00:00",
+  "state": "completed",
+  "returncode": 0,
+  "finished_at_utc": "2026-12-11T06:38:44.754833+00:00"
+}

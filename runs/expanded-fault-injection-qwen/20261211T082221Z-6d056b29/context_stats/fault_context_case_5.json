@@ -1,0 +1,26 @@
+[
+  {
+    "prompt_chars": 13263,
+    "max_tool_content_chars": 0,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 13847,
+    "max_tool_content_chars": 338,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 14921,
+    "max_tool_content_chars": 338,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 14869,
+    "max_tool_content_chars": 338,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  }
+]

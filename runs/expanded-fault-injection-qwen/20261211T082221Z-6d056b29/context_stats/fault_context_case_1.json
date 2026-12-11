@@ -1,0 +1,32 @@
+[
+  {
+    "prompt_chars": 13099,
+    "max_tool_content_chars": 0,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 14074,
+    "max_tool_content_chars": 825,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 15119,
+    "max_tool_content_chars": 825,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 15467,
+    "max_tool_content_chars": 825,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 15835,
+    "max_tool_content_chars": 825,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  }
+]

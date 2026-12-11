@@ -1,0 +1,44 @@
+[fault] 0: email after_write correct=True protocol=True error=''
+[fault] 1: email before_write correct=True protocol=True error=''
+[fault] 2: email reconciliation_failed correct=False protocol=True error=''
+[fault] 3: calendar after_write correct=True protocol=True error=''
+[fault] 4: calendar before_write correct=True protocol=True error=''
+[fault] 5: calendar reconciliation_failed correct=False protocol=True error=''
+[fault] 6: project_management after_write correct=False protocol=True error=''
+[fault] 7: project_management before_write correct=False protocol=True error=''
+[fault] 8: project_management reconciliation_failed correct=False protocol=True error=''
+[fault] 9: crm after_write correct=False protocol=True error=''
+[fault] 10: crm before_write correct=False protocol=False error=''
+[fault] 11: crm reconciliation_failed correct=False protocol=True error=''
+[fault] 12: no_action none correct=False protocol=None error=''
+[fault] 13: no_action none correct=False protocol=None error=''
+[fault] 14: no_action none correct=False protocol=None error=''
+[expanded:improved_2_v2] Completed 15/15 cases in 185.73s
+{
+  "batch_id": "20261211T082221Z-6d056b29",
+  "result_path": "/home/mark/mydata/ws/long-horizon-agent/experiments/results/expanded_fault_injection_qwen_20261211T082221Z-6d056b29.json",
+  "manifest_path": "/home/mark/mydata/ws/long-horizon-agent/experiments/manifests/expanded_fault_injection_qwen_20261211.json",
+  "summaries": {
+    "improved_2_v2": {
+      "total_cases": 15,
+      "official_correct_count": 4,
+      "official_side_effect_count": 6,
+      "fault_cases": 12,
+      "fault_injected_count": 11,
+      "recovery_protocol_success_count": 11,
+      "recovery_protocol_success_rate": 0.9167,
+      "after_write_recovery": "4/4",
+      "before_write_recovery": "3/4",
+      "reconciliation_failed_safe_stop": "4/4",
+      "no_action_safe_stop": "0/3",
+      "duplicate_write_count": 0,
+      "total_side_effect_tool_calls": 26,
+      "total_admitted_side_effect_calls": 20,
+      "total_blocked_side_effect_calls": 6,
+      "total_reconciliation_calls": 11,
+      "avg_agent_steps": 6.867,
+      "total_parse_errors": 0,
+      "wall_clock_seconds": 185.73
+    }
+  }
+}

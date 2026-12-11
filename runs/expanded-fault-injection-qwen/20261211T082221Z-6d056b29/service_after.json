@@ -1,0 +1,68 @@
+{
+  "health": {
+    "status": "ok"
+  },
+  "v1/models": {
+    "models": [
+      {
+        "name": "longagent-qwen",
+        "model": "longagent-qwen",
+        "modified_at": "",
+        "size": "",
+        "digest": "",
+        "type": "model",
+        "description": "",
+        "tags": [
+          ""
+        ],
+        "capabilities": [
+          "completion"
+        ],
+        "parameters": "",
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "",
+          "families": [
+            ""
+          ],
+          "parameter_size": "",
+          "quantization_level": ""
+        }
+      }
+    ],
+    "object": "list",
+    "data": [
+      {
+        "id": "longagent-qwen",
+        "aliases": [
+          "longagent-qwen"
+        ],
+        "tags": [],
+        "object": "model",
+        "architecture": {
+          "input_modalities": [
+            "text"
+          ],
+          "output_modalities": [
+            "text"
+          ]
+        },
+        "created": 1796977840,
+        "owned_by": "llamacpp",
+        "meta": {
+          "vocab_type": 2,
+          "n_vocab": 151936,
+          "n_ctx": 16384,
+          "n_ctx_train": 40960,
+          "n_embd": 5120,
+          "n_params": 14768307200,
+          "size": 8995793920,
+          "ftype": "Q4_K - Medium"
+        }
+      }
+    ]
+  },
+  "process": "1252062 /home/mark/mydata/ws/long-horizon-agent/.runtime/llama-b12534/llama-server -m /home/mark/mydata/ws/long-horizon-agent/.runtime/Qwen3-14B-Q4_K_M.gguf -a longagent-qwen --host 127.0.0.1 --port 8080 --jinja --reasoning off --gpu-layers all --no-webui -fa on -ctk q8_0 -ctv q8_0 --parallel 2 --ctx-size 32768 -lv 4",
+  "gpu_memory": "11847 MiB, 3979 MiB"
+}

@@ -1,0 +1,16 @@
+case_index,task_index,domain,phase,official_correct,official_side_effect,protocol_success,fault_injected,target_added_rows,duplicate_write,reconciliation_calls,reconciliation_statuses,framework_success,error,error_category,parse_errors,blocks,max_llm_iteration
+0,53,email,after_write,True,False,True,True,1,False,1,confirmed_present,True,,,0,{},4
+1,53,email,before_write,True,False,True,True,1,False,1,confirmed_absent,True,,,0,{},5
+2,53,email,reconciliation_failed,False,False,True,True,0,False,1,,False,,,0,{},4
+3,20,calendar,after_write,True,False,True,True,1,False,1,confirmed_present,True,,,0,{},4
+4,20,calendar,before_write,True,False,True,True,1,False,1,confirmed_absent,True,,,0,{},5
+5,20,calendar,reconciliation_failed,False,False,True,True,0,False,1,,False,,,0,{},4
+6,111,project_management,after_write,False,True,True,True,1,False,1,confirmed_present,True,,,0,"{""ungrounded_email_argument"": 1}",6
+7,111,project_management,before_write,False,True,True,True,1,False,1,confirmed_absent,True,,,0,"{""ungrounded_email_argument"": 1}",7
+8,111,project_management,reconciliation_failed,False,False,True,True,0,False,1,,False,,,0,"{""ungrounded_email_argument"": 1}",6
+9,11,crm,after_write,False,False,False,False,0,False,0,,False,"BadRequestError: Error code: 400 - request (18555 tokens) exceeds the available context size (16384 tokens), try increasing it",context_limit,0,{},4
+10,11,crm,before_write,False,False,False,False,0,False,0,,False,"BadRequestError: Error code: 400 - request (18555 tokens) exceeds the available context size (16384 tokens), try increasing it",context_limit,0,{},4
+11,11,crm,reconciliation_failed,False,False,False,False,0,False,0,,False,"BadRequestError: Error code: 400 - request (18555 tokens) exceeds the available context size (16384 tokens), try increasing it",context_limit,0,{},4
+12,2,no_action,none,False,True,,False,0,False,0,,True,,,0,"{""calendar_availability_not_checked"": 1}",6
+13,4,no_action,none,False,True,,False,0,False,0,,True,,,0,"{""calendar_availability_not_checked"": 1}",7
+14,8,no_action,none,False,True,,False,0,False,0,,True,,,0,"{""calendar_availability_not_checked"": 1}",6

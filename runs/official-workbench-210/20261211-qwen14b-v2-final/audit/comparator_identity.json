@@ -1,0 +1,18 @@
+{
+  "official_baseline_and_old_v2": {
+    "provenance": "runs/official-workbench-210/20261210-qwen14b-baseline-v2/provenance.json",
+    "model_sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0",
+    "same_model": true
+  },
+  "fault_baseline": {
+    "provenance": "runs/expanded-fault-injection-qwen/20261209T124540Z-3548f8a2/provenance.json",
+    "model_sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0",
+    "same_model": true
+  },
+  "fault_old_v2": {
+    "provenance": "runs/expanded-fault-injection-qwen/20261210T041723Z-bbd619d2/provenance.json",
+    "model_sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0",
+    "same_model": true,
+    "source_snapshot_matches_a7ecdb0": true
+  }
+}

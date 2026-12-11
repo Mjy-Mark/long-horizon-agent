@@ -1,0 +1,62 @@
+[
+  {
+    "prompt_chars": 14552,
+    "max_tool_content_chars": 0,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 14722,
+    "max_tool_content_chars": 30,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 15256,
+    "max_tool_content_chars": 357,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 15458,
+    "max_tool_content_chars": 357,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 16028,
+    "max_tool_content_chars": 381,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 16230,
+    "max_tool_content_chars": 381,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 16800,
+    "max_tool_content_chars": 381,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 17399,
+    "max_tool_content_chars": 430,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 17969,
+    "max_tool_content_chars": 430,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  },
+  {
+    "prompt_chars": 18568,
+    "max_tool_content_chars": 430,
+    "truncated_observations": 0,
+    "compacted_observations": 0
+  }
+]
