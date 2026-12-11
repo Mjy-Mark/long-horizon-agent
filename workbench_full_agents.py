@@ -1961,6 +1961,163 @@ def _format_crm_pagination_feedback(
     return "\n".join(parts) if parts else None
 
 
+_SUMMARY_PRIORITY_KEYS: tuple[str, ...] = (
+    "assigned_to_email", "status", "list_name", "board", "product_interest",
+)
+_SUMMARY_EXCLUDED_SUFFIXES: tuple[str, ...] = (
+    "_id", "_name", "_email", "_phone", "_date", "_start",
+)
+_SUMMARY_EXCLUDED_KEYS: set[str] = {
+    "notes", "body", "subject", "description", "duration",
+}
+
+
+def _summarize_json_records(records: list[Any]) -> str | None:
+    """Summarize low-cardinality values strictly from the returned JSON rows."""
+    dict_rows = [row for row in records if isinstance(row, dict)]
+    if not dict_rows:
+        return None
+    all_keys = [key for key in _SUMMARY_PRIORITY_KEYS if any(key in row for row in dict_rows)]
+    for row in dict_rows:
+        for key in row:
+            if key not in all_keys:
+                all_keys.append(str(key))
+    parts: list[str] = []
+    for key in all_keys:
+        if key not in _SUMMARY_PRIORITY_KEYS:
+            lowered = key.lower()
+            if lowered in _SUMMARY_EXCLUDED_KEYS or lowered.endswith(_SUMMARY_EXCLUDED_SUFFIXES):
+                continue
+        counts: dict[str, int] = {}
+        for row in dict_rows:
+            value = row.get(key)
+            if isinstance(value, str):
+                text = value.strip()
+                if text and len(text) <= 60:
+                    counts[text] = counts.get(text, 0) + 1
+        if 1 <= len(counts) <= 25:
+            ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+            parts.append(f"{key}: " + ", ".join(f"{value}={count}" for value, count in ordered))
+        if len(parts) >= 3:
+            break
+    if not parts:
+        return None
+    return f"[Full-List Summary across all {len(records)} returned items] " + "; ".join(parts)
+
+
+def _truncate_observation_for_llm(text: str, max_chars: int = 8000) -> str:
+    """Bound oversized observations for the LLM, retaining full-list summaries."""
+    if max_chars <= 0 or len(text) <= max_chars:
+        return text
+    try:
+        parsed = json.loads(text)
+    except (TypeError, json.JSONDecodeError):
+        parsed = None
+    if isinstance(parsed, list):
+        summary = _summarize_json_records(parsed)
+        reserve = (len(summary) + 1 if summary else 0) + 180
+        item_budget = max(512, max_chars - reserve)
+        kept: list[Any] = []
+        used = 2
+        for item in parsed:
+            chunk = json.dumps(item, ensure_ascii=False)
+            if used + len(chunk) + 2 > item_budget:
+                if not kept:
+                    # Even the first record may exceed the entire observation budget.
+                    result = (
+                        ("[" + chunk)[:item_budget]
+                        + f"\n... [truncated: showing part of 1 of {len(parsed)} items "
+                        "to fit context window; add more specific filters if needed]"
+                    )
+                    if summary:
+                        result += f"\n{summary}"
+                    return result
+                break
+            kept.append(item)
+            used += len(chunk) + 2
+        result = (
+            json.dumps(kept, ensure_ascii=False)
+            + f"\n... [truncated: showing {len(kept)} of {len(parsed)} items "
+            "to fit context window; add more specific filters if needed]"
+        )
+        if summary:
+            result += f"\n{summary}"
+        return result
+    omitted = len(text) - max_chars
+    return text[:max_chars] + f"\n... [truncated {omitted} chars to fit context window]"
+
+
+def _estimate_message_chars(message: dict[str, Any]) -> int:
+    total = len(str(message.get("content", "") or ""))
+    if message.get("tool_calls"):
+        total += len(json.dumps(message["tool_calls"], ensure_ascii=False))
+    return total
+
+
+def _compact_earlier_tool_content(content: str) -> str:
+    """Compact older observations, retaining summaries and returned-list counts."""
+    if len(content) <= 600:
+        return content
+    preserved_lines = [
+        line for line in content.splitlines()
+        if line.startswith(("[Full-List Summary", "[Schedule Summary", "[CRM Result Summary"))
+    ]
+    json_prefix = content.split("\n... [truncated:", 1)[0].split("\n[", 1)[0].strip()
+    try:
+        parsed = json.loads(json_prefix)
+    except (TypeError, json.JSONDecodeError):
+        parsed = None
+    if isinstance(parsed, list):
+        if not any(line.startswith("[Full-List Summary") for line in preserved_lines):
+            summary = _summarize_json_records(parsed)
+            if summary:
+                preserved_lines.insert(0, summary)
+        original_count = re.search(r"\[Full-List Summary across all (\d+) returned items\]", content)
+        truncated_count = re.search(r"\[truncated: showing \d+ of (\d+) items", content)
+        count = int((original_count or truncated_count).group(1)) if original_count or truncated_count else len(parsed)
+        header = f"[Compacted earlier tool output: {count} items]"
+        return header + ("\n" + "\n".join(preserved_lines) if preserved_lines else "")
+    if preserved_lines:
+        return "[Compacted earlier tool output]\n" + "\n".join(preserved_lines)
+    return content[:400] + "\n... [compacted earlier tool output]"
+
+
+def _compact_messages_for_context_budget(
+    system_prompt: str,
+    tools_schema: list[dict[str, Any]],
+    messages: list[dict[str, Any]],
+    *,
+    max_context_chars: int = 28000,
+    keep_recent_assistant_turns: int = 2,
+) -> list[dict[str, Any]]:
+    """Best-effort compaction of older tool messages, protecting recent turns."""
+    if max_context_chars <= 0:
+        return messages
+    base_chars = len(system_prompt) + len(json.dumps(tools_schema, ensure_ascii=False))
+    total_chars = base_chars + sum(_estimate_message_chars(message) for message in messages)
+    if total_chars <= max_context_chars:
+        return messages
+    assistant_indices = [i for i, message in enumerate(messages) if message.get("role") == "assistant"]
+    keep = max(0, keep_recent_assistant_turns)
+    cutoff = (
+        assistant_indices[-keep] if keep and len(assistant_indices) >= keep
+        else assistant_indices[0] if keep and assistant_indices
+        else len(messages)
+    )
+    compacted = [dict(message) for message in messages]
+    for idx in range(1, cutoff):
+        if total_chars <= max_context_chars:
+            break
+        if compacted[idx].get("role") != "tool":
+            continue
+        old_content = str(compacted[idx].get("content", "") or "")
+        new_content = _compact_earlier_tool_content(old_content)
+        if len(new_content) < len(old_content):
+            compacted[idx]["content"] = new_content
+            total_chars -= len(old_content) - len(new_content)
+    return compacted
+
+
 def run_full_workbench_task(
     *,
     method: str,
@@ -1972,6 +2129,8 @@ def run_full_workbench_task(
     max_execution_time: float = 180.0,
     temperature: float = 0.0,
     fault_injector: MultiToolFaultInjector | None = None,
+    max_observation_chars: int = 8000,
+    max_context_chars: int = 28000,
 ) -> dict[str, Any]:
     """Run one official WorkBench task under ``baseline``, ``improved_1``, ``improved_2_v2``, or ``improved_3``.
 
@@ -2140,9 +2299,16 @@ def run_full_workbench_task(
             and monitor.has_reconcilable_actions()
         ):
             step_tools_schema = base_tools_schema + [reconcile_schema]
+        call_messages = (
+            _compact_messages_for_context_budget(
+                system_prompt, step_tools_schema, messages,
+                max_context_chars=max_context_chars,
+            )
+            if method == "improved_2_v2" else messages
+        )
         try:
             response, step_parse_errors = _call_structured_safe(
-                route, system_prompt, messages, step_tools_schema, temperature
+                route, system_prompt, call_messages, step_tools_schema, temperature
             )
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
@@ -2446,7 +2612,10 @@ def run_full_workbench_task(
                     "observation": observation,
                 }
             )
-            tool_content = observation
+            tool_content = (
+                _truncate_observation_for_llm(observation, max_chars=max_observation_chars)
+                if method == "improved_2_v2" and not is_side_effect else observation
+            )
             for feedback in tool_feedback:
                 tool_content = f"{tool_content}\n{feedback}"
             if subgoal_tracker is not None and fact_store is not None:

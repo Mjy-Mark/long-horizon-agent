@@ -13,10 +13,14 @@ from workbench_full_agents import (
     _build_branched_plan_response_format,
     _extract_exclusive_branch_tools,
     _extract_tool_property_orders,
+    _compact_earlier_tool_content,
+    _compact_messages_for_context_budget,
+    _estimate_message_chars,
     _format_calendar_observation_feedback,
     _format_crm_pagination_feedback,
     _generate_general_plan,
     _has_shared_exclusive_email_branch,
+    _truncate_observation_for_llm,
     ensure_workbench_on_path,
     resolve_task_tools,
     run_full_workbench_task,
@@ -1856,6 +1860,132 @@ class TestWorkbenchFullAgents(unittest.TestCase):
                     self.assertEqual(result["has_failed_actions"], fault == "failed")
                 else:
                     self.assertTrue(result["framework_success"])
+
+
+    def test_truncate_observation_for_llm_preserves_full_list_summary_and_plain_text_bounds(self):
+        short = '[{"status": "Lead"}]'
+        self.assertEqual(_truncate_observation_for_llm(short, len(short)), short)
+        self.assertEqual(_truncate_observation_for_llm(short, 0), short)
+        records = [
+            {"task_id": f"{i:08d}", "task_name": f"Task {i}",
+             "assigned_to_email": ["a@atlas.com", "b@atlas.com", "c@atlas.com"][i % 3],
+             "board": "Front end" if i % 2 else "Back end", "notes": "detail " * 80,
+             "missing": float("nan")}
+            for i in range(150)
+        ]
+        raw = json.dumps(records, ensure_ascii=False)
+        bounded = _truncate_observation_for_llm(raw, 2000)
+        self.assertLessEqual(len(bounded), 2200)
+        self.assertIn("[Full-List Summary across all 150 returned items]", bounded)
+        for email in ("a@atlas.com", "b@atlas.com", "c@atlas.com"):
+            self.assertIn(f"{email}=50", bounded)
+        self.assertIn("Back end=75, Front end=75", bounded)
+        summary = bounded.split("[Full-List Summary", 1)[1]
+        self.assertNotIn("notes:", summary)
+        self.assertNotIn("task_id:", summary)
+        self.assertNotIn("missing:", summary)
+        self.assertEqual(_truncate_observation_for_llm(raw, 2000), bounded)
+        # A single record larger than the cap must not bypass the limit.
+        huge = json.dumps([{**records[0], "notes": "x" * 20000}])
+        single = _truncate_observation_for_llm(huge, 2000)
+        self.assertLessEqual(len(single), 2200)
+        self.assertIn("[Full-List Summary across all 1 returned items]", single)
+        plain = _truncate_observation_for_llm("x" * 3000, 1000)
+        self.assertTrue(plain.startswith("x" * 1000))
+        self.assertIn("truncated 2000 chars", plain)
+
+    def test_compact_messages_for_context_budget_compacts_only_older_tool_turns(self):
+        records = [{"assigned_to_email": "a@atlas.com", "board": "Front end", "notes": "x" * 300} for _ in range(20)]
+        content = json.dumps(records)
+        messages = [{"role": "user", "content": "The complete original task"}]
+        for i in range(5):
+            messages.extend([
+                {"role": "assistant", "content": f"Turn {i}", "tool_calls": [
+                    {"id": str(i), "function": {"name": "search", "arguments": "{}"}},
+                ]},
+                {"role": "tool", "tool_call_id": str(i), "content": content},
+            ])
+        original = json.loads(json.dumps(messages))
+        self.assertIs(_compact_messages_for_context_budget("prompt", [], messages, max_context_chars=100000), messages)
+        self.assertIs(_compact_messages_for_context_budget("prompt", [], messages, max_context_chars=0), messages)
+        compacted = _compact_messages_for_context_budget("prompt", [], messages, max_context_chars=20000)
+        self.assertEqual(messages, original)
+        self.assertIsNot(compacted, messages)
+        self.assertEqual(compacted[0], messages[0])
+        self.assertEqual(compacted[-4:], messages[-4:])
+        self.assertLessEqual(8 + sum(_estimate_message_chars(m) for m in compacted), 20000)
+        self.assertIn("[Full-List Summary across all 20 returned items]", compacted[2]["content"])
+        self.assertIn("a@atlas.com=20", compacted[2]["content"])
+        for index, message in enumerate(messages):
+            if message["role"] != "tool":
+                self.assertEqual(compacted[index], message)
+        for turns in (1, 2):
+            recent = messages[:1 + turns * 2]
+            self.assertEqual(_compact_messages_for_context_budget("prompt", [], recent, max_context_chars=1), recent)
+        bounded = _truncate_observation_for_llm(content, 2000)
+        older = _compact_earlier_tool_content(bounded)
+        self.assertIn("Compacted earlier tool output: 20 items", older)
+        self.assertIn("across all 20 returned items", older)
+        feedback = "\n[Schedule Summary for date] Busy: 10-11\n[CRM Result Summary] Returned 5"
+        self.assertIn("[Schedule Summary", _compact_earlier_tool_content(content + feedback))
+        self.assertIn("[CRM Result Summary", _compact_earlier_tool_content(content + feedback))
+
+    def test_run_full_workbench_task_v2_context_budget_preserves_fact_store_and_isolates_methods(self):
+        from src.evals.agent import _sanitized_tool_schemas
+        from src.tools import project_management
+        from src.tools.state import reset_state
+
+        tools = resolve_task_tools(["project_management", "email"])
+        schemas, _ = _sanitized_tool_schemas(tools)
+        records = [{"task_id": f"{i:08d}", "assigned_to_email": "a@atlas.com", "board": "Front end", "notes": "x" * 300} for i in range(150)]
+        records[-1]["notes"] += " Contact tail.observed@atlas.com"
+        raw = json.dumps(records)
+        prompts = {}
+        for method in ("baseline", "improved_1", "improved_2_v2", "improved_3"):
+            with self.subTest(method=method):
+                reset_state()
+                captured = []
+                calls = [("project_management_search_tasks", {"board": board}) for board in ("Front end", "Back end", "Design", "Other")]
+                calls.append(("email_send_email", {"recipient": "tail.observed@atlas.com", "subject": "Update", "body": "Done"}))
+
+                def fake_llm(route, system_prompt, messages, tools_schema, temperature):
+                    captured.append((system_prompt, json.loads(json.dumps(messages)), json.loads(json.dumps(tools_schema))))
+                    index = len(captured) - 1
+                    if index == len(calls):
+                        return {"content": "Done.", "tool_calls": []}, 0
+                    name, arguments = calls[index]
+                    return {"content": "", "tool_calls": [{"id": str(index), "name": name, "arguments": arguments}]}, 0
+
+                with (
+                    patch("src.evals.agent.resolve_route", return_value=object()),
+                    patch("workbench_full_agents._generate_general_plan", return_value={}),
+                    patch("workbench_full_agents._generate_dynamic_subgoal_plan", return_value={}),
+                    patch.object(project_management.search_tasks, "func", return_value=raw),
+                    patch("workbench_full_agents._call_structured_safe", side_effect=fake_llm),
+                ):
+                    result = run_full_workbench_task(
+                        method=method, model_name="fake", tools=tools, task="Inspect tasks and send an update",
+                        datetime_prefix="Runtime date", max_observation_chars=2000, max_context_chars=20000,
+                    )
+                self.assertTrue(result["framework_success"], result["error"])
+                self.assertEqual(result["blocked_side_effect_calls"], 0)
+                self.assertEqual(len(result["mutating_function_calls"]), 1)
+                self.assertTrue(all(step["observation"] == raw for step in result["steps"][:4]))
+                self.assertTrue(all(seen[2] == schemas for seen in captured))
+                prompts[method] = captured[0][0]
+                tool_contents = [m["content"] for m in captured[-1][1] if m["role"] == "tool"]
+                if method == "improved_2_v2":
+                    self.assertTrue(any("[Compacted earlier tool output" in c for c in tool_contents))
+                    self.assertTrue(any("[truncated:" in c for c in tool_contents))
+                    self.assertNotIn("tail.observed@atlas.com", tool_contents[0])
+                    for prompt, messages, tool_schema in captured:
+                        total = len(prompt) + len(json.dumps(tool_schema, ensure_ascii=False)) + sum(_estimate_message_chars(m) for m in messages)
+                        self.assertLessEqual(total, 20000)
+                else:
+                    self.assertTrue(all(c.startswith(raw) for c in tool_contents[:4]))
+                    self.assertTrue(all("[Compacted earlier tool output" not in c for c in tool_contents))
+        self.assertIn("Planner-Guided ReAct", prompts["improved_2_v2"])
+        self.assertNotIn("Full-List Summary", prompts["improved_2_v2"])
 
 
 if __name__ == "__main__":
