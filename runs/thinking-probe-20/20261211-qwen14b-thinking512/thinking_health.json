@@ -1,0 +1,169 @@
+{
+  "v2_on": {
+    "api_calls": 123,
+    "api_errors": 0,
+    "finish_reasons": {
+      "stop": 43,
+      "tool_calls": 80
+    },
+    "content_think_leaks": 0,
+    "tool_argument_think_leaks": 0,
+    "server_budget_exhausted_events": 62,
+    "server_natural_reasoning_end_events": 61,
+    "server_budget_exhausted_event_fraction": 0.5041,
+    "retokenized_reasoning_near_512_calls": 65,
+    "retokenized_reasoning_near_512_fraction": 0.5285,
+    "within_response_repetition_candidates": [],
+    "planner_diagnostics": [
+      {
+        "index": 103,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 111,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 11,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 120,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 132,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 140,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 156,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 160,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 181,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 190,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 202,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 20,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 2,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 30,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 40,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 52,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 60,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 71,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 80,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      },
+      {
+        "index": 90,
+        "finish_reason": "stop",
+        "normal_json": true,
+        "fallback": false
+      }
+    ],
+    "leak_cases": []
+  },
+  "baseline_on": {
+    "api_calls": 76,
+    "api_errors": 0,
+    "finish_reasons": {
+      "tool_calls": 56,
+      "stop": 20
+    },
+    "content_think_leaks": 1,
+    "tool_argument_think_leaks": 0,
+    "server_budget_exhausted_events": 34,
+    "server_natural_reasoning_end_events": 42,
+    "server_budget_exhausted_event_fraction": 0.4474,
+    "retokenized_reasoning_near_512_calls": 36,
+    "retokenized_reasoning_near_512_fraction": 0.4737,
+    "within_response_repetition_candidates": [],
+    "planner_diagnostics": [],
+    "leak_cases": [
+      {
+        "index": 132,
+        "sequence": 3,
+        "file": "/tmp/longagent-thinking20-gxe4up69/api/baseline/idx_132_03_executor.json",
+        "content_chars": 1326,
+        "tag_kinds": [
+          "</think"
+        ]
+      }
+    ]
+  }
+}

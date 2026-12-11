@@ -1,0 +1,66 @@
+{
+  "indices": [
+    2,
+    11,
+    20,
+    30,
+    40,
+    52,
+    60,
+    71,
+    80,
+    90,
+    103,
+    111,
+    120,
+    132,
+    140,
+    156,
+    160,
+    181,
+    190,
+    202
+  ],
+  "unique_templates": 20,
+  "no_action": [
+    2,
+    40,
+    52,
+    60,
+    132
+  ],
+  "multi_action": [
+    140,
+    181,
+    190,
+    202
+  ],
+  "baseline_off": {
+    "correct": 3,
+    "side_effects": 15,
+    "errors": 1,
+    "parse_errors": 0,
+    "correct_indices": [
+      20,
+      90,
+      156
+    ],
+    "executor_seconds_sum": 249.13899999999998
+  },
+  "v2_off_3182779": {
+    "correct": 7,
+    "side_effects": 11,
+    "errors": 1,
+    "parse_errors": 0,
+    "correct_indices": [
+      20,
+      71,
+      90,
+      103,
+      140,
+      160,
+      181
+    ],
+    "executor_seconds_sum": 412.181
+  }
+}

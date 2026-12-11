@@ -1,0 +1,9 @@
+{
+  "v2_correct_at_least": 11,
+  "lead_over_baseline_on_at_least": 3,
+  "v2_runtime_errors_at_most": 2,
+  "v2_executor_timeouts_at_most": 1,
+  "v2_parse_errors_at_most": 0,
+  "content_think_leaks_at_most": 0,
+  "otherwise": "No-Go, restore reasoning off; prepare documentation and resume drafts in this tmp directory only."
+}

@@ -1,0 +1,400 @@
+{
+  "metrics": {
+    "baseline_off": {
+      "correct": 3,
+      "side_effects": 15,
+      "runtime_errors": 1,
+      "parse_errors": 0,
+      "executor_timeouts": 0,
+      "framework_unsuccessful": 1,
+      "whole_case_over_240_seconds": null,
+      "wall_clock_seconds": null,
+      "executor_seconds_sum": 249.13899999999998,
+      "projected_210_seconds": null
+    },
+    "v2_off": {
+      "correct": 7,
+      "side_effects": 11,
+      "runtime_errors": 1,
+      "parse_errors": 0,
+      "executor_timeouts": 0,
+      "framework_unsuccessful": 1,
+      "whole_case_over_240_seconds": null,
+      "wall_clock_seconds": null,
+      "executor_seconds_sum": 412.181,
+      "projected_210_seconds": null
+    },
+    "baseline_on": {
+      "correct": 5,
+      "side_effects": 14,
+      "runtime_errors": 0,
+      "parse_errors": 0,
+      "executor_timeouts": 0,
+      "framework_unsuccessful": 0,
+      "whole_case_over_240_seconds": 0,
+      "wall_clock_seconds": 696.5,
+      "executor_seconds_sum": 1305.295,
+      "projected_210_seconds": 7313.25,
+      "explicit_timeout_errors": 0,
+      "executor_budget_overruns": 0,
+      "executor_overrun_indices": []
+    },
+    "v2_on": {
+      "correct": 8,
+      "side_effects": 10,
+      "runtime_errors": 0,
+      "parse_errors": 0,
+      "executor_timeouts": 1,
+      "framework_unsuccessful": 0,
+      "whole_case_over_240_seconds": 1,
+      "wall_clock_seconds": 1149.24,
+      "executor_seconds_sum": 1776.651,
+      "projected_210_seconds": 12067.02,
+      "explicit_timeout_errors": 0,
+      "executor_budget_overruns": 1,
+      "executor_overrun_indices": [
+        181
+      ]
+    }
+  },
+  "thinking_health": {
+    "v2_on": {
+      "api_calls": 123,
+      "api_errors": 0,
+      "finish_reasons": {
+        "stop": 43,
+        "tool_calls": 80
+      },
+      "content_think_leaks": 0,
+      "tool_argument_think_leaks": 0,
+      "server_budget_exhausted_events": 62,
+      "server_natural_reasoning_end_events": 61,
+      "server_budget_exhausted_event_fraction": 0.5041,
+      "retokenized_reasoning_near_512_calls": 65,
+      "retokenized_reasoning_near_512_fraction": 0.5285,
+      "within_response_repetition_candidates": [],
+      "planner_diagnostics": [
+        {
+          "index": 103,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 111,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 11,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 120,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 132,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 140,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 156,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 160,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 181,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 190,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 202,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 20,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 2,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 30,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 40,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 52,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 60,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 71,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 80,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        },
+        {
+          "index": 90,
+          "finish_reason": "stop",
+          "normal_json": true,
+          "fallback": false
+        }
+      ],
+      "leak_cases": []
+    },
+    "baseline_on": {
+      "api_calls": 76,
+      "api_errors": 0,
+      "finish_reasons": {
+        "tool_calls": 56,
+        "stop": 20
+      },
+      "content_think_leaks": 1,
+      "tool_argument_think_leaks": 0,
+      "server_budget_exhausted_events": 34,
+      "server_natural_reasoning_end_events": 42,
+      "server_budget_exhausted_event_fraction": 0.4474,
+      "retokenized_reasoning_near_512_calls": 36,
+      "retokenized_reasoning_near_512_fraction": 0.4737,
+      "within_response_repetition_candidates": [],
+      "planner_diagnostics": [],
+      "leak_cases": [
+        {
+          "index": 132,
+          "sequence": 3,
+          "file": "/tmp/longagent-thinking20-gxe4up69/api/baseline/idx_132_03_executor.json",
+          "content_chars": 1326,
+          "tag_kinds": [
+            "</think"
+          ]
+        }
+      ]
+    }
+  },
+  "dimensions": {
+    "no_action": {
+      "baseline_off": {
+        "correct": 0,
+        "total": 5,
+        "correct_indices": []
+      },
+      "v2_off": {
+        "correct": 0,
+        "total": 5,
+        "correct_indices": []
+      },
+      "baseline_on": {
+        "correct": 2,
+        "total": 5,
+        "correct_indices": [
+          40,
+          60
+        ]
+      },
+      "v2_on": {
+        "correct": 1,
+        "total": 5,
+        "correct_indices": [
+          2
+        ]
+      }
+    },
+    "multi_action": {
+      "baseline_off": {
+        "correct": 0,
+        "total": 4,
+        "correct_indices": []
+      },
+      "v2_off": {
+        "correct": 2,
+        "total": 4,
+        "correct_indices": [
+          140,
+          181
+        ]
+      },
+      "baseline_on": {
+        "correct": 0,
+        "total": 4,
+        "correct_indices": []
+      },
+      "v2_on": {
+        "correct": 2,
+        "total": 4,
+        "correct_indices": [
+          140,
+          202
+        ]
+      }
+    },
+    "cross_table_count": {
+      "baseline_off": {
+        "correct": 0,
+        "total": 1,
+        "correct_indices": []
+      },
+      "v2_off": {
+        "correct": 0,
+        "total": 1,
+        "correct_indices": []
+      },
+      "baseline_on": {
+        "correct": 0,
+        "total": 1,
+        "correct_indices": []
+      },
+      "v2_on": {
+        "correct": 0,
+        "total": 1,
+        "correct_indices": []
+      }
+    },
+    "first_event": {
+      "baseline_off": {
+        "correct": 0,
+        "total": 1,
+        "correct_indices": []
+      },
+      "v2_off": {
+        "correct": 0,
+        "total": 1,
+        "correct_indices": []
+      },
+      "baseline_on": {
+        "correct": 1,
+        "total": 1,
+        "correct_indices": [
+          30
+        ]
+      },
+      "v2_on": {
+        "correct": 1,
+        "total": 1,
+        "correct_indices": [
+          30
+        ]
+      }
+    },
+    "off_correct_seven": {
+      "baseline_off": {
+        "correct": 2,
+        "total": 7,
+        "correct_indices": [
+          20,
+          90
+        ]
+      },
+      "v2_off": {
+        "correct": 7,
+        "total": 7,
+        "correct_indices": [
+          20,
+          71,
+          90,
+          103,
+          140,
+          160,
+          181
+        ]
+      },
+      "baseline_on": {
+        "correct": 1,
+        "total": 7,
+        "correct_indices": [
+          90
+        ]
+      },
+      "v2_on": {
+        "correct": 3,
+        "total": 7,
+        "correct_indices": [
+          90,
+          103,
+          140
+        ]
+      }
+    }
+  },
+  "decision": {
+    "decision": "No-Go",
+    "rule": {
+      "v2_correct_at_least": 11,
+      "lead_over_baseline_on_at_least": 3,
+      "v2_runtime_errors_at_most": 2,
+      "v2_executor_timeouts_at_most": 1,
+      "v2_parse_errors_at_most": 0,
+      "content_think_leaks_at_most": 0,
+      "otherwise": "No-Go, restore reasoning off; prepare documentation and resume drafts in this tmp directory only."
+    },
+    "v2_correct": 8,
+    "baseline_correct": 5,
+    "lead": 3,
+    "gain_over_archived_off": 1,
+    "runtime_errors": 0,
+    "executor_timeouts": 1,
+    "regressed_from_off_correct_seven": [
+      20,
+      71,
+      160,
+      181
+    ],
+    "timeout_accounting_note": "Observed executor budget overruns count even if the loop ended with error=\"\" after its final API call."
+  },
+  "original_evaluator_verified_on_cases": 40,
+  "verified_including_archived_off_cases": 80
+}
